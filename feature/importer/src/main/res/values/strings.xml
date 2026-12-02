@@ -34,6 +34,9 @@
     <string name="cancel_import_notification">Cancel import</string>
     <string name="import_notification_title">Importing RPG Maker game</string>
     <string name="import_notification_text">Copying files into private storage</string>
+    <string name="import_notification_scanning">Scanning game files: %1$d found</string>
+    <string name="import_notification_copying">Copying: %1$d%% · %2$d of %3$d files</string>
+    <string name="import_notification_finalizing">Finishing game setup…</string>
     <string name="link_notification_title">Adding RPG Maker game</string>
     <string name="link_notification_text">Indexing files in the selected folder</string>
 </resources>

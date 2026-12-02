@@ -67,6 +67,7 @@ class GameImportWorker(
                         KEY_PHASE to progress.phase.name,
                     ),
                 )
+                setForeground(createForegroundInfo(installMode, progress))
             }
             val engine = GameImportEngine(
                 evbSpoolDir = File(applicationContext.cacheDir, "evb-spool"),
@@ -103,7 +104,10 @@ class GameImportWorker(
         }
     }
 
-    private fun createForegroundInfo(installMode: GameInstallMode): ForegroundInfo {
+    private fun createForegroundInfo(
+        installMode: GameInstallMode,
+        progress: ImportProgress? = null,
+    ): ForegroundInfo {
         val cancelIntent = WorkManager.getInstance(applicationContext)
             .createCancelPendingIntent(id)
         val action = Notification.Action.Builder(
@@ -111,6 +115,31 @@ class GameImportWorker(
             applicationContext.getString(R.string.cancel_import_notification),
             cancelIntent,
         ).build()
+        val fraction = progress?.copyFraction
+        val status = when (progress?.phase) {
+            ImportPhase.SCANNING -> applicationContext.getString(
+                R.string.import_notification_scanning,
+                progress.copiedFiles,
+            )
+            ImportPhase.COPYING -> if (fraction == null) {
+                applicationContext.getString(R.string.import_notification_text)
+            } else {
+                applicationContext.getString(
+                    R.string.import_notification_copying,
+                    (fraction * 100).toInt(),
+                    progress.copiedFiles,
+                    progress.totalFiles,
+                )
+            }
+            ImportPhase.FINALIZING -> applicationContext.getString(R.string.import_notification_finalizing)
+            null -> applicationContext.getString(
+                if (installMode == GameInstallMode.DIRECT) {
+                    R.string.link_notification_text
+                } else {
+                    R.string.import_notification_text
+                },
+            )
+        }
         val notification = Notification.Builder(applicationContext, IMPORT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setContentTitle(
@@ -122,15 +151,8 @@ class GameImportWorker(
                     },
                 ),
             )
-            .setContentText(
-                applicationContext.getString(
-                    if (installMode == GameInstallMode.DIRECT) {
-                        R.string.link_notification_text
-                    } else {
-                        R.string.import_notification_text
-                    },
-                ),
-            )
+            .setContentText(status)
+            .setProgress(100, ((fraction ?: 0f) * 100).toInt(), fraction == null)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .addAction(action)

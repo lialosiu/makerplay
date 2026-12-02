@@ -18,6 +18,7 @@
     <string name="empty_library_description">Импортируйте папку с игрой RPG Maker MV или MZ, чтобы начать играть</string>
     <string name="choose_game_folder">Выбрать папку с игрой</string>
     <string name="importing_files">Добавление игры: %1$d%% · %2$d из %3$d файлов</string>
+    <string name="copying_game_files">Копирование файлов игры…</string>
     <string name="scanning_game_files">Поиск файлов игры: найдено %1$d</string>
     <string name="finalizing_game_import">Завершение добавления игры…</string>
     <string name="cancel_import">Отменить импорт</string>

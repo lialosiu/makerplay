@@ -88,7 +88,74 @@ class GameImportEngineTest {
         val copyingStarted = progress.first { it.phase == ImportPhase.COPYING }
         assertEquals(0L, copyingStarted.copiedFiles)
         assertEquals(sourceFiles.size.toLong(), copyingStarted.totalFiles)
+        val copyingFinished = progress.last { it.phase == ImportPhase.COPYING }
+        assertEquals(sourceFiles.values.sumOf { it.size.toLong() }, copyingFinished.copiedBytes)
+        assertEquals(copyingFinished.totalBytes, copyingFinished.copiedBytes)
+        assertEquals(1f, copyingFinished.copyFraction!!, 0f)
         assertEquals(ImportPhase.FINALIZING, progress.last().phase)
+    }
+
+    @Test
+    fun usesFileProgressWhenAnySourceSizeIsUnknown() = runBlocking {
+        val sourceFiles = RpgMakerFixtureGenerator.mz()
+        val entries = sourceFiles.asImportSource().entries().toMutableList()
+        entries[0] = entries[0].copy(size = 0L)
+        val progress = mutableListOf<ImportProgress>()
+
+        GameImportEngine().import(
+            source = ImportSource { entries },
+            store = store,
+            importId = "unknown-size-fixture",
+            onProgress = progress::add,
+        )
+
+        val copying = progress.filter { it.phase == ImportPhase.COPYING }
+        assertTrue(copying.all { it.totalBytes == 0L })
+        assertEquals(0f, copying.first().copyFraction!!, 0f)
+        assertEquals(1f, copying.last().copyFraction!!, 0f)
+    }
+
+    @Test
+    fun reportsByteProgressWhileCopyingALargeFile() = runBlocking {
+        val sourceFiles = RpgMakerFixtureGenerator.mz()
+        val payload = ByteArray(128 * 1024) { 1 }
+        val entries = sourceFiles.asImportSource().entries() + ImportEntry(
+            relativePath = "large.dat",
+            size = payload.size.toLong(),
+            open = {
+                object : ByteArrayInputStream(payload) {
+                    override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+                        Thread.sleep(200)
+                        return super.read(buffer, offset, length)
+                    }
+                }
+            },
+        )
+        val progress = mutableListOf<ImportProgress>()
+
+        GameImportEngine().import(
+            source = ImportSource { entries },
+            store = store,
+            importId = "large-progress-fixture",
+            onProgress = progress::add,
+        )
+
+        assertTrue(progress.any {
+            it.phase == ImportPhase.COPYING &&
+                it.copiedFiles == sourceFiles.size.toLong() &&
+                it.copiedBytes > sourceFiles.values.sumOf { bytes -> bytes.size.toLong() } &&
+                it.copiedBytes < it.totalBytes
+        })
+    }
+
+    @Test
+    fun copyFractionUsesBytesAndIsIndeterminateOutsideCopying() {
+        val progress = ImportProgress(ImportPhase.COPYING, 25L, 100L, 1L, 2L)
+        assertEquals(0.25f, progress.copyFraction!!, 0f)
+        assertEquals(1f, progress.copy(copiedBytes = 150L).copyFraction!!, 0f)
+        assertEquals(0.5f, progress.copy(totalBytes = 0L).copyFraction!!, 0f)
+        assertNull(progress.copy(totalBytes = 0L, totalFiles = 0L).copyFraction)
+        assertNull(progress.copy(phase = ImportPhase.FINALIZING).copyFraction)
     }
 
     @Test

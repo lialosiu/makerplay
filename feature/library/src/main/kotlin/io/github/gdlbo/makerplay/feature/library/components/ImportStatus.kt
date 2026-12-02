@@ -33,17 +33,7 @@ internal fun ImportStatus(state: ImportUiState, onCancel: () -> Unit) {
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 val progress = state.progress
-                val fraction = when (progress.phase) {
-                    ImportPhase.COPYING if progress.totalBytes > 0 -> {
-                        (progress.copiedBytes.toFloat() / progress.totalBytes).coerceIn(0f, 1f)
-                    }
-
-                    ImportPhase.COPYING if progress.totalFiles > 0 -> {
-                        (progress.copiedFiles.toFloat() / progress.totalFiles).coerceIn(0f, 1f)
-                    }
-
-                    else -> null
-                }
+                val fraction = progress.copyFraction
                 Text(
                     when (progress.phase) {
                         ImportPhase.SCANNING -> stringResource(
@@ -51,12 +41,16 @@ internal fun ImportStatus(state: ImportUiState, onCancel: () -> Unit) {
                             progress.copiedFiles,
                         )
 
-                        ImportPhase.COPYING -> stringResource(
-                            R.string.importing_files,
-                            ((fraction ?: 0f) * 100).toInt(),
-                            progress.copiedFiles,
-                            progress.totalFiles,
-                        )
+                        ImportPhase.COPYING -> if (fraction == null) {
+                            stringResource(R.string.copying_game_files)
+                        } else {
+                            stringResource(
+                                R.string.importing_files,
+                                (fraction * 100).toInt(),
+                                progress.copiedFiles,
+                                progress.totalFiles,
+                            )
+                        }
 
                         ImportPhase.FINALIZING -> stringResource(R.string.finalizing_game_import)
                     },

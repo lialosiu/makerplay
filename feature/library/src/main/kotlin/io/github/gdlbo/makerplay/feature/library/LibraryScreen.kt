@@ -2,14 +2,15 @@ package io.github.gdlbo.makerplay.feature.library
 
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.grid.GridCells
-import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
@@ -115,148 +116,154 @@ fun LibraryScreen(
             }
         },
     ) { contentPadding ->
-        if (games.isEmpty()) {
-            EmptyLibrary(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding)
-                    .padding(24.dp),
-                importEnabled = importState !is ImportUiState.Running,
-                onImport = onImport,
-            )
-        } else {
-            BoxWithConstraints(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(contentPadding),
-            ) {
-                val minCardSize = when {
-                    isLandscape -> 200.dp
-                    maxWidth < 600.dp -> 156.dp
-                    else -> 196.dp
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(contentPadding),
+        ) {
+            if (importState !is ImportUiState.Idle) {
+                Box(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
+                    ImportStatus(importState, onCancelImport)
                 }
-                val contentPaddingValues = when {
-                    isLandscape -> PaddingValues(
-                        start = 24.dp,
-                        end = 24.dp,
-                        top = 8.dp,
-                        bottom = 24.dp
-                    )
-
-                    maxWidth < 600.dp -> PaddingValues(16.dp)
-                    else -> PaddingValues(24.dp)
-                }
-                LazyVerticalGrid(
-                    columns = GridCells.Adaptive(minSize = minCardSize),
-                    state = gridState,
-                    modifier = Modifier.fillMaxSize(),
-                    contentPadding = contentPaddingValues,
-                    horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 600.dp && !isLandscape) 12.dp else 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(if (maxWidth < 600.dp && !isLandscape) 12.dp else 16.dp),
+            }
+            if (games.isEmpty()) {
+                EmptyLibrary(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(24.dp),
+                    importEnabled = importState !is ImportUiState.Running,
+                    onImport = onImport,
+                )
+            } else {
+                BoxWithConstraints(
+                    modifier = Modifier
+                        .weight(1f),
                 ) {
-                    item(span = { GridItemSpan(maxLineSpan) }) {
-                        ImportStatus(importState, onCancelImport)
+                    val minCardSize = when {
+                        isLandscape -> 200.dp
+                        maxWidth < 600.dp -> 156.dp
+                        else -> 196.dp
                     }
-                    items(orderedGames, key = GameSummary::id) { game ->
-                        val isDragged = draggedGameId == game.id
-                        GameCard(
-                            game = game,
-                            artwork = artworkFile(game),
-                            modifier = Modifier
-                                .animateItem()
-                                .zIndex(if (isDragged) 1f else 0f)
-                                .graphicsLayer {
-                                    if (isDragged) {
-                                        translationX = dragOffset.x
-                                        translationY = dragOffset.y
-                                        shadowElevation = 12.dp.toPx()
-                                        scaleX = 1.02f
-                                        scaleY = 1.02f
+                    val contentPaddingValues = when {
+                        isLandscape -> PaddingValues(
+                            start = 24.dp,
+                            end = 24.dp,
+                            top = 8.dp,
+                            bottom = 24.dp
+                        )
+
+                        maxWidth < 600.dp -> PaddingValues(16.dp)
+                        else -> PaddingValues(24.dp)
+                    }
+                    LazyVerticalGrid(
+                        columns = GridCells.Adaptive(minSize = minCardSize),
+                        state = gridState,
+                        modifier = Modifier.fillMaxSize(),
+                        contentPadding = contentPaddingValues,
+                        horizontalArrangement = Arrangement.spacedBy(if (maxWidth < 600.dp && !isLandscape) 12.dp else 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(if (maxWidth < 600.dp && !isLandscape) 12.dp else 16.dp),
+                    ) {
+                        items(orderedGames, key = GameSummary::id) { game ->
+                            val isDragged = draggedGameId == game.id
+                            GameCard(
+                                game = game,
+                                artwork = artworkFile(game),
+                                modifier = Modifier
+                                    .animateItem()
+                                    .zIndex(if (isDragged) 1f else 0f)
+                                    .graphicsLayer {
+                                        if (isDragged) {
+                                            translationX = dragOffset.x
+                                            translationY = dragOffset.y
+                                            shadowElevation = 12.dp.toPx()
+                                            scaleX = 1.02f
+                                            scaleY = 1.02f
+                                        }
                                     }
-                                }
-                                .pointerInput(game.id) {
-                                    detectDragGesturesAfterLongPress(
-                                        onDragStart = {
-                                            draggedGameId = game.id
-                                            dragOffset = Offset.Zero
-                                            hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        },
-                                        onDragCancel = ::finishReorder,
-                                        onDragEnd = ::finishReorder,
-                                        onDrag = { change, amount ->
-                                            change.consume()
-                                            dragOffset += amount
-                                            var draggedInfo = gridState.layoutInfo.visibleItemsInfo
-                                                .firstOrNull { it.key == game.id }
-                                                ?: return@detectDragGesturesAfterLongPress
-                                            var draggedCenter = Offset(
-                                                x = draggedInfo.offset.x + dragOffset.x + draggedInfo.size.width / 2f,
-                                                y = draggedInfo.offset.y + dragOffset.y + draggedInfo.size.height / 2f,
-                                            )
-                                            val layoutInfo = gridState.layoutInfo
-                                            val edgeScroll = when {
-                                                draggedCenter.y < layoutInfo.viewportStartOffset + 48.dp.toPx() -> {
-                                                    (draggedCenter.y - layoutInfo.viewportStartOffset - 48.dp.toPx())
-                                                        .coerceAtLeast(-32.dp.toPx())
-                                                }
-
-                                                draggedCenter.y > layoutInfo.viewportEndOffset - 48.dp.toPx() -> {
-                                                    (draggedCenter.y - layoutInfo.viewportEndOffset + 48.dp.toPx())
-                                                        .coerceAtMost(32.dp.toPx())
-                                                }
-
-                                                else -> 0f
-                                            }
-                                            if (edgeScroll != 0f) {
-                                                val consumedScroll =
-                                                    gridState.dispatchRawDelta(edgeScroll)
-                                                dragOffset += Offset(0f, consumedScroll)
-                                                draggedInfo = gridState.layoutInfo.visibleItemsInfo
+                                    .pointerInput(game.id) {
+                                        detectDragGesturesAfterLongPress(
+                                            onDragStart = {
+                                                draggedGameId = game.id
+                                                dragOffset = Offset.Zero
+                                                hapticFeedback.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            },
+                                            onDragCancel = ::finishReorder,
+                                            onDragEnd = ::finishReorder,
+                                            onDrag = { change, amount ->
+                                                change.consume()
+                                                dragOffset += amount
+                                                var draggedInfo = gridState.layoutInfo.visibleItemsInfo
                                                     .firstOrNull { it.key == game.id }
                                                     ?: return@detectDragGesturesAfterLongPress
-                                                draggedCenter = Offset(
+                                                var draggedCenter = Offset(
                                                     x = draggedInfo.offset.x + dragOffset.x + draggedInfo.size.width / 2f,
                                                     y = draggedInfo.offset.y + dragOffset.y + draggedInfo.size.height / 2f,
                                                 )
-                                            }
-                                            val targetInfo =
-                                                gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
-                                                    item.key != game.id &&
-                                                            draggedCenter.x >= item.offset.x &&
-                                                            draggedCenter.x <= item.offset.x + item.size.width &&
-                                                            draggedCenter.y >= item.offset.y &&
-                                                            draggedCenter.y <= item.offset.y + item.size.height
-                                                } ?: return@detectDragGesturesAfterLongPress
-                                            val fromIndex =
-                                                orderedGames.indexOfFirst { it.id == game.id }
-                                            val toIndex =
-                                                orderedGames.indexOfFirst { it.id == targetInfo.key }
-                                            if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) {
-                                                return@detectDragGesturesAfterLongPress
-                                            }
-                                            dragOffset += Offset(
-                                                x = draggedInfo.offset.x - targetInfo.offset.x.toFloat(),
-                                                y = draggedInfo.offset.y - targetInfo.offset.y.toFloat(),
-                                            )
-                                            orderedGames = orderedGames.toMutableList().apply {
-                                                add(toIndex, removeAt(fromIndex))
-                                            }
-                                        },
-                                    )
-                                },
-                            onPlay = { onPlay(game) },
-                            onSettings = { onGameSettings(game) },
-                            onDelete = { onDelete(game) },
-                            onClearWebData = { onClearWebData(game) },
-                            canExport = canExport(game),
-                            onExport = { onExport(game) },
-                            canShowFolder = canShowFolder(game),
-                            onShowInFileManager = { onShowInFileManager(game) },
-                            onOpenInExternalFileManager = { onOpenInExternalFileManager(game) },
-                        )
+                                                val layoutInfo = gridState.layoutInfo
+                                                val edgeScroll = when {
+                                                    draggedCenter.y < layoutInfo.viewportStartOffset + 48.dp.toPx() -> {
+                                                        (draggedCenter.y - layoutInfo.viewportStartOffset - 48.dp.toPx())
+                                                            .coerceAtLeast(-32.dp.toPx())
+                                                    }
+
+                                                    draggedCenter.y > layoutInfo.viewportEndOffset - 48.dp.toPx() -> {
+                                                        (draggedCenter.y - layoutInfo.viewportEndOffset + 48.dp.toPx())
+                                                            .coerceAtMost(32.dp.toPx())
+                                                    }
+
+                                                    else -> 0f
+                                                }
+                                                if (edgeScroll != 0f) {
+                                                    val consumedScroll =
+                                                        gridState.dispatchRawDelta(edgeScroll)
+                                                    dragOffset += Offset(0f, consumedScroll)
+                                                    draggedInfo = gridState.layoutInfo.visibleItemsInfo
+                                                        .firstOrNull { it.key == game.id }
+                                                        ?: return@detectDragGesturesAfterLongPress
+                                                    draggedCenter = Offset(
+                                                        x = draggedInfo.offset.x + dragOffset.x + draggedInfo.size.width / 2f,
+                                                        y = draggedInfo.offset.y + dragOffset.y + draggedInfo.size.height / 2f,
+                                                    )
+                                                }
+                                                val targetInfo =
+                                                    gridState.layoutInfo.visibleItemsInfo.firstOrNull { item ->
+                                                        item.key != game.id &&
+                                                                draggedCenter.x >= item.offset.x &&
+                                                                draggedCenter.x <= item.offset.x + item.size.width &&
+                                                                draggedCenter.y >= item.offset.y &&
+                                                                draggedCenter.y <= item.offset.y + item.size.height
+                                                    } ?: return@detectDragGesturesAfterLongPress
+                                                val fromIndex =
+                                                    orderedGames.indexOfFirst { it.id == game.id }
+                                                val toIndex =
+                                                    orderedGames.indexOfFirst { it.id == targetInfo.key }
+                                                if (fromIndex < 0 || toIndex < 0 || fromIndex == toIndex) {
+                                                    return@detectDragGesturesAfterLongPress
+                                                }
+                                                dragOffset += Offset(
+                                                    x = draggedInfo.offset.x - targetInfo.offset.x.toFloat(),
+                                                    y = draggedInfo.offset.y - targetInfo.offset.y.toFloat(),
+                                                )
+                                                orderedGames = orderedGames.toMutableList().apply {
+                                                    add(toIndex, removeAt(fromIndex))
+                                                }
+                                            },
+                                        )
+                                    },
+                                onPlay = { onPlay(game) },
+                                onSettings = { onGameSettings(game) },
+                                onDelete = { onDelete(game) },
+                                onClearWebData = { onClearWebData(game) },
+                                canExport = canExport(game),
+                                onExport = { onExport(game) },
+                                canShowFolder = canShowFolder(game),
+                                onShowInFileManager = { onShowInFileManager(game) },
+                                onOpenInExternalFileManager = { onOpenInExternalFileManager(game) },
+                            )
+                    }
+                        }
                     }
                 }
-            }
         }
     }
 }

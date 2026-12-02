@@ -162,7 +162,11 @@ class GameImportEngine(
             .filter { it.relativePath.isNotBlank() }
             .filterNot(::isReservedRootFile)
         validateEntries(selected)
-        val totalBytes = selected.sumOf { it.size.coerceAtLeast(0L) }
+        val totalBytes = if (selected.any { it.size <= 0L }) {
+            0L
+        } else {
+            selected.sumOf { it.size }
+        }
         onProgress(ImportProgress(ImportPhase.COPYING, 0L, totalBytes, 0L, selected.size.toLong()))
         val staging = store.begin(importId)
         var copiedBytes = 0L

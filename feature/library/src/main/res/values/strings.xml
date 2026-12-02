@@ -19,6 +19,7 @@
     <string name="empty_library_description">Import an RPG Maker MV or MZ folder to start playing</string>
     <string name="choose_game_folder">Choose game folder</string>
     <string name="importing_files">Adding game: %1$d%% · %2$d of %3$d files</string>
+    <string name="copying_game_files">Copying game files…</string>
     <string name="scanning_game_files">Scanning game files: %1$d found</string>
     <string name="finalizing_game_import">Finishing game setup…</string>
     <string name="cancel_import">Cancel import</string>

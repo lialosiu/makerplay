@@ -26,7 +26,15 @@ data class ImportProgress(
     val totalBytes: Long,
     val copiedFiles: Long,
     val totalFiles: Long,
-)
+) {
+    val copyFraction: Float?
+        get() = when {
+            phase != ImportPhase.COPYING -> null
+            totalBytes > 0L -> (copiedBytes.toDouble() / totalBytes).toFloat().coerceIn(0f, 1f)
+            totalFiles > 0L -> (copiedFiles.toDouble() / totalFiles).toFloat().coerceIn(0f, 1f)
+            else -> null
+        }
+}
 
 enum class ImportPhase {
     SCANNING,
