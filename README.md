@@ -15,6 +15,7 @@
 - Safe folder import with the option to copy a game into private storage or run it directly from its original folder
 - On-screen controls with customizable layouts, plus keyboard and physical gamepad support
 - Per-game display, performance, compatibility, and runtime settings
+- English, Russian, and Simplified Chinese UI, selected automatically from the Android system language
 
 ## Build
 

@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="library_title">游戏库</string>
+    <string name="settings">设置</string>
+    <string name="import_another_game">导入其他游戏</string>
+    <string name="run_runtime_smoke_test">运行运行时冒烟测试</string>
+    <string name="play_game">启动 %1$s</string>
+    <string name="play">启动</string>
+    <string name="game_actions">游戏操作</string>
+    <string name="game_settings">游戏设置</string>
+    <string name="show_in_file_manager">在文件管理器中显示</string>
+    <string name="open_in_file_manager">在文件管理器中打开</string>
+    <string name="open_folder_failed">无法打开此文件夹</string>
+    <string name="export_game">导出游戏</string>
+    <string name="export_game_share_title">导出 %1$s</string>
+    <string name="export_game_failed">无法导出此游戏</string>
+    <string name="game_artwork">%1$s 的封面</string>
+    <string name="no_imported_games">游戏库为空</string>
+    <string name="empty_library_description">导入 RPG Maker MV 或 MZ 游戏文件夹即可开始游玩</string>
+    <string name="choose_game_folder">选择游戏文件夹</string>
+    <string name="importing_files">正在添加游戏：%1$d%% · %2$d / %3$d 个文件</string>
+    <string name="copying_game_files">正在复制游戏文件…</string>
+    <string name="scanning_game_files">正在扫描游戏文件：已找到 %1$d 个</string>
+    <string name="finalizing_game_import">正在完成游戏配置…</string>
+    <string name="cancel_import">取消导入</string>
+    <string name="import_completed">游戏已添加到游戏库</string>
+    <string name="delete_game">删除游戏</string>
+    <string name="delete_game_title">删除 %1$s？</string>
+    <string name="delete_game_message">将从游戏库中移除此游戏并删除其保存的数据，不会更改最初选择的文件夹</string>
+    <string name="delete">删除</string>
+    <string name="clear_web_data">清除游戏数据</string>
+    <string name="clear_web_data_title">清除 %1$s 的全部数据？</string>
+    <string name="clear_web_data_message">将删除此游戏的浏览器数据、运行时文件和全部存档</string>
+    <plurals name="game_count">
+        <item quantity="other">%1$d 个游戏</item>
+    </plurals>
+    <plurals name="plugin_count">
+        <item quantity="other">%1$d 个插件</item>
+    </plurals>
+</resources>
