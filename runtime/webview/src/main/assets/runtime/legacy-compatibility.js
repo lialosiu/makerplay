@@ -49,7 +49,11 @@
     // registration and ordering intact, but do not enqueue failed optional scripts.
     manager.loadScript = function (name) {
       const script = document.createElement("script");
-      const path = (this._path || "js/plugins/") + name;
+      // MZ passes bare plugin names and owns extension/encoding in makeUrl;
+      // MV setup already supplies ".js". Do not replace either URL contract.
+      const path = typeof this.makeUrl === "function"
+        ? this.makeUrl(name)
+        : (this._path || "js/plugins/") + name;
       script.src = path;
       script.async = false;
       script._url = path;
@@ -93,7 +97,7 @@
     const root = globalThis.document && (document.body || document.head);
     if (!root || typeof document.createElement !== "function") return;
     installPluginRecovery(manager);
-    manager.loadScript(name + ".js");
+    manager.loadScript(typeof manager.makeUrl === "function" ? name : name + ".js");
     scripts.push(name);
   };
   const bindKeyboardRequest = () => {

@@ -129,6 +129,61 @@ function payloadOf(line, prefix) {
   }
 }
 
+for (const engine of ["MV", "MZ"]) {
+  test(`${engine} loads and executes boot plugins using the engine URL contract`, () => {
+    const manager = {
+      _path: "js/plugins/",
+      _scripts: [],
+      _parameters: {},
+      setup(plugins) {
+        for (const plugin of plugins) {
+          if (!plugin.status || this._scripts.includes(plugin.name)) continue;
+          this._parameters[plugin.name] = plugin.parameters;
+          this.loadScript(engine === "MZ" ? plugin.name : plugin.name + ".js");
+          this._scripts.push(plugin.name);
+        }
+      },
+      loadScript() {},
+    };
+    if (engine === "MZ") {
+      manager.makeUrl = function(filename) {
+        return "js/plugins/" + encodeURIComponent(filename) + ".js";
+      };
+    }
+    const { sandbox, appended, restore } = loadAsset({ PluginManager: manager });
+    try {
+      assert.equal(appended[0].src, "js/plugins/MessageTextSound.js");
+      appended.length = 0;
+      const parameters = { splash: "true" };
+      manager.setup([
+        { name: "Boot Plugin", status: true, parameters },
+        { name: "Title", status: true, parameters: {} },
+        { name: "Disabled", status: false, parameters: {} },
+      ]);
+      assert.deepEqual(appended.map(el => el.src), [
+        engine === "MZ" ? "js/plugins/Boot%20Plugin.js" : "js/plugins/Boot Plugin.js",
+        "js/plugins/Title.js",
+      ]);
+      assert.equal(manager._parameters["Boot Plugin"], parameters);
+      assert.deepEqual(manager._scripts, ["MessageTextSound", "Boot Plugin", "Title"]);
+      sandbox.bootOrder = [];
+      const vm = require("node:vm");
+      for (const [index, element] of appended.entries()) {
+        assert.equal(element.async, false);
+        assert.equal(sandbox.__makerplayLoadingPlugins.get(element.src), element);
+        vm.runInContext(`bootOrder.push(${index})`, sandbox, { filename: element.src });
+        element.onload();
+        assert.equal(sandbox.__makerplayLoadingPlugins.has(element.src), false);
+      }
+      assert.deepEqual(sandbox.bootOrder, [0, 1]);
+      manager.setup([{ name: "Title", status: true, parameters: {} }]);
+      assert.equal(appended.length, 2);
+    } finally {
+      restore();
+    }
+  });
+}
+
 test("a failing plugin is skipped and reported as recovery", () => {
   // The manager must exist before the asset runs: the asset hooks it at load time.
   const manager = {
