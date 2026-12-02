@@ -72,6 +72,32 @@ class GameOriginResponderTest {
     }
 
     @Test
+    fun preservesLiteralPercentInAssetPaths() {
+        write("img/characters/\$ac_sfi%(4).png", "literal-percent-asset")
+        responder = GameOriginResponder(HOST, SESSION, GameFileSystem(GameFileIndex.build(root)))
+
+        val response = responder.respond(
+            "GET",
+            "https://$HOST/session/$SESSION/asset/img/characters/\$ac_sfi%(4).png",
+            emptyMap(),
+        )
+
+        assertEquals(200, response.statusCode)
+        assertEquals("literal-percent-asset", response.body.bufferedReader().use { it.readText() })
+    }
+
+    @Test
+    fun decodesValidPercentEncodingInAssetPaths() {
+        write("img/characters/ac sfi.png", "encoded-space-asset")
+        responder = GameOriginResponder(HOST, SESSION, GameFileSystem(GameFileIndex.build(root)))
+
+        val response = request("GET", "img/characters/ac%20sfi.png")
+
+        assertEquals(200, response.statusCode)
+        assertEquals("encoded-space-asset", response.body.bufferedReader().use { it.readText() })
+    }
+
+    @Test
     fun streamsUncachedAssetsAndKeepsHeadBodiesEmpty() {
         val bytes = ByteArray(512 * 1024) { index -> index.toByte() }
         File(root, "audio/large.ogg").apply {

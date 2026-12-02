@@ -234,21 +234,45 @@ class GameOriginResponder(
     }
 
     private fun logicalPath(url: String): String? {
-        val uri = runCatching { URI(url) }.getOrNull() ?: return null
-        if (
-            !uri.scheme.equals("https", ignoreCase = true) ||
-            !uri.host.equals(host, ignoreCase = true) ||
-            uri.userInfo != null ||
-            (uri.port != -1 && uri.port != 443)
-        ) return null
+        val uri = runCatching { URI(url) }.getOrNull()
+        val rawPath = if (uri != null) {
+            if (
+                !uri.scheme.equals("https", ignoreCase = true) ||
+                !uri.host.equals(host, ignoreCase = true) ||
+                uri.userInfo != null ||
+                (uri.port != -1 && uri.port != 443)
+            ) return null
+            uri.rawPath
+        } else {
+            // Some game filenames contain literal "%("; URI rejects these before path decoding.
+            parseMalformedHttpsUrl(url) ?: return null
+        }
         val prefix = "/session/$sessionId/asset/"
-        val rawPath = uri.rawPath ?: return null
         if (!rawPath.startsWith(prefix)) return null
         val encodedPath = rawPath.removePrefix(prefix)
         val decoded = decodePath(encodedPath)?.takeIf { value ->
             value.isNotBlank() && '\\' !in value && value.none { it.code < 0x20 }
         } ?: return null
         return runCatching { GamePath.parse(decoded).value }.getOrNull()
+    }
+
+    private fun parseMalformedHttpsUrl(url: String): String? {
+        // Tolerate the path syntax only; keep the session origin and HTTPS port restrictions.
+        if (!url.startsWith("https://", ignoreCase = true)) return null
+        val authorityStart = "https://".length
+        val authorityEnd = url.indexOf('/', authorityStart).takeIf { it >= 0 } ?: url.length
+        val authority = url.substring(authorityStart, authorityEnd)
+        if (authority == host) {
+            val pathStart = if (authorityEnd < url.length) authorityEnd else url.length
+            val pathAndQuery = url.substring(pathStart)
+            return pathAndQuery.substringBefore('?')
+        }
+        if (!authority.startsWith("$host:")) return null
+        val port = authority.substringAfter(':').toIntOrNull() ?: return null
+        if (port != 443) return null
+        val pathStart = if (authorityEnd < url.length) authorityEnd else url.length
+        val pathAndQuery = url.substring(pathStart)
+        return pathAndQuery.substringBefore('?')
     }
 
     private fun decodePath(value: String): String? {
@@ -258,11 +282,22 @@ class GameOriginResponder(
             val char = value[index]
             when {
                 char == '%' -> {
-                    if (index + 2 >= value.length) return null
-                    val high = value[index + 1].digitToIntOrNull(16) ?: return null
-                    val low = value[index + 2].digitToIntOrNull(16) ?: return null
-                    bytes.write((high shl 4) or low)
-                    index += 3
+                    if (index + 2 < value.length) {
+                        val high = value[index + 1].digitToIntOrNull(16)
+                        val low = value[index + 2].digitToIntOrNull(16)
+                        if (high != null && low != null) {
+                            bytes.write((high shl 4) or low)
+                            index += 3
+                            continue
+                        }
+                    }
+                    if (index + 1 < value.length && value[index + 1] == '(') {
+                        // Preserve the known literal filename pattern, not arbitrary malformed escapes.
+                        bytes.write(char.code)
+                        index++
+                        continue
+                    }
+                    return null
                 }
 
                 char.code in 0x21..0x7e -> {
