@@ -21,6 +21,20 @@ class RuntimeProfileInspectionTest {
     private val inspector = DeploymentInspector()
 
     @Test
+    fun `oversized texture compatibility defaults on and can be disabled independently`() {
+        val defaults = RuntimeSettings()
+        assertTrue(defaults.oversizedTextureCompatibility)
+        val enabled = RuntimeProfileResolver.resolve(EngineFingerprint(), defaults)
+        assertEquals("enabled:user-setting", enabled.moduleDecisions["oversized-texture"])
+
+        val settings = defaults.copy(oversizedTextureCompatibility = false)
+        val disabled = RuntimeProfileResolver.resolve(EngineFingerprint(), settings)
+        assertEquals(settings, disabled.settings)
+        assertEquals("disabled:user-setting", disabled.moduleDecisions["oversized-texture"])
+        assertTrue(disabled.settings.legacyCompatibility)
+    }
+
+    @Test
     fun `inspection scheduler has one worker and bounded queue`() {
         assertEquals(1 to 8, DeploymentInspector.inspectionSchedulerBounds())
     }

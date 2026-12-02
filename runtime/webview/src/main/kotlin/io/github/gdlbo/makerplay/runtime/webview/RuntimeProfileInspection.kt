@@ -231,6 +231,7 @@ internal object RuntimeProfileResolver {
                 put("frame-rate", if (settings.fpsLimit != null || settings.showFpsCounter) "enabled:user-frame-setting" else "disabled:no-frame-setting")
                 put("steam", if (settings.modules.steamCompatibility) "enabled:setting+engine=${fingerprint.engine}" else "disabled:user-setting")
                 put("legacy", if (settings.legacyCompatibility) "enabled:setting+pixi=${fingerprint.pixiMajor}" else "disabled:user-setting")
+                put("oversized-texture", if (settings.oversizedTextureCompatibility) "enabled:user-setting" else "disabled:user-setting")
                 put("performance", if (settings.modules.performanceOptimization) "enabled:setting+plugins=${fingerprint.plugins.size}" else "disabled:user-setting")
                 put("visual-boosts", if (settings.modules.visualBoosts) "enabled:user-setting" else "disabled:user-setting")
                 put("common-js", "${fingerprint.commonJs.name.lowercase()}:detected-commonjs")

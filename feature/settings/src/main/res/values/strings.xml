@@ -42,6 +42,8 @@
     <string name="webgl_enabled">Hardware acceleration</string>
     <string name="webgl_description">Speeds up graphics. Turn it off if the picture flickers or disappears</string>
     <string name="legacy_compatibility">Support older games</string>
+    <string name="oversized_texture_compatibility">Oversized texture compatibility</string>
+    <string name="oversized_texture_compatibility_description">Split oversized image frames to avoid black or missing graphics. Turn off if a game has rendering conflicts.</string>
     <string name="legacy_compatibility_description">Helps older RPG Maker MV games and plugins run correctly</string>
     <string name="file_system_sandbox">Filesystem sandbox</string>
     <string name="file_system_sandbox_description">Restrict game file access to its virtual folders. Turn off to allow reading and modifying other files accessible to this app. Restart the game to apply</string>

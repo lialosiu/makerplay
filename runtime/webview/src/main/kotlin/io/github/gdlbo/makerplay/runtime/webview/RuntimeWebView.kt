@@ -250,6 +250,14 @@ fun RuntimeWebView(
                             runtimeScripts.performanceOptimization,
                             setOf(allowedOrigin),
                         )
+                        // Install before game rendering starts; disabling must leave native methods untouched.
+                        if (profileSettings.oversizedTextureCompatibility) {
+                            WebViewCompat.addDocumentStartJavaScript(
+                                this,
+                                baseScripts.oversizedTextureSlicing,
+                                setOf(allowedOrigin),
+                            )
+                        }
                         if (runtimeScripts.memoryHooks.isNotEmpty()) {
                             WebViewCompat.addDocumentStartJavaScript(
                                 this,

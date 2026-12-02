@@ -495,6 +495,14 @@ private fun ColumnScope.RuntimeSettingsOptions(
                 onCheckedChange = { onRuntimeSettingsChange(runtimeSettings.copy(legacyCompatibility = it)) },
             )
             ToggleSetting(
+                title = stringResource(R.string.oversized_texture_compatibility),
+                description = stringResource(R.string.oversized_texture_compatibility_description),
+                checked = runtimeSettings.oversizedTextureCompatibility,
+                onCheckedChange = {
+                    onRuntimeSettingsChange(runtimeSettings.copy(oversizedTextureCompatibility = it))
+                },
+            )
+            ToggleSetting(
                 title = stringResource(R.string.file_system_sandbox),
                 description = stringResource(R.string.file_system_sandbox_description),
                 checked = runtimeSettings.fileSystemSandboxEnabled,

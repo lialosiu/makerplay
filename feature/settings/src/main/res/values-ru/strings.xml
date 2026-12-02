@@ -41,6 +41,8 @@
     <string name="webgl_enabled">Аппаратное ускорение</string>
     <string name="webgl_description">Ускоряет графику. Отключите, если изображение мерцает или пропадает</string>
     <string name="legacy_compatibility">Поддержка старых игр</string>
+    <string name="oversized_texture_compatibility">Совместимость больших текстур</string>
+    <string name="oversized_texture_compatibility_description">Разделяет слишком большие кадры изображений, предотвращая чёрные или пропавшие элементы. Отключите при конфликтах отрисовки в игре.</string>
     <string name="legacy_compatibility_description">Помогает запускать старые игры и плагины RPG Maker MV</string>
     <string name="file_system_sandbox">Изоляция файловой системы</string>
     <string name="file_system_sandbox_description">Ограничивает доступ игры её виртуальными папками. Отключите, чтобы разрешить чтение и изменение других файлов, доступных приложению. Требуется перезапуск игры</string>

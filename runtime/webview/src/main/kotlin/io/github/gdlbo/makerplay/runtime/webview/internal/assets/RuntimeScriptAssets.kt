@@ -8,6 +8,7 @@ internal data class RuntimeScripts(
     val legacyCompatibility: String,
     val frameResilience: String,
     val performanceOptimization: String,
+    val oversizedTextureSlicing: String,
     val memoryHooks: String,
     val visualBoosts: String,
     val networkFallbacks: List<RuntimeNetworkFallback>,
@@ -41,6 +42,7 @@ internal object RuntimeScriptAssets {
             legacyCompatibility = assets.readUtf8("runtime/legacy-compatibility.js"),
             frameResilience = assets.readUtf8("runtime/frame-resilience.js"),
             performanceOptimization = assets.readUtf8("runtime/performance-optimization.js"),
+            oversizedTextureSlicing = assets.readUtf8("runtime/oversized-texture-slicing.js"),
             memoryHooks = assets.readUtf8("runtime/memory-hooks.js"),
             visualBoosts = assets.readUtf8("runtime/visual-boosts.js"),
             networkFallbacks = NETWORK_FALLBACK_ASSETS.map { asset ->

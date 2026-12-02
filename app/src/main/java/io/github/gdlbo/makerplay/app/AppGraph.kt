@@ -203,6 +203,8 @@ class AppGraph(context: Context) {
         engineMode = preferences.enum(prefix + ENGINE_MODE, RuntimeEngineMode.AUTO),
         webGlEnabled = preferences.getBoolean(prefix + WEBGL_ENABLED, true),
         legacyCompatibility = preferences.getBoolean(prefix + LEGACY_COMPATIBILITY, true),
+        // Existing global and per-game profiles must retain the fix without a settings migration.
+        oversizedTextureCompatibility = preferences.getBoolean(prefix + OVERSIZED_TEXTURE_COMPATIBILITY, true),
         ignoreMissingFiles = preferences.getBoolean(prefix + IGNORE_MISSING_FILES, true),
         fileSystemSandboxEnabled = preferences.getBoolean(prefix + FILE_SYSTEM_SANDBOX_ENABLED, true),
         fpsLimit = preferences.getInt(prefix + FPS_LIMIT, FPS_AUTO)
@@ -234,6 +236,7 @@ class AppGraph(context: Context) {
             putString(prefix + ENGINE_MODE, value.engineMode.name)
             putBoolean(prefix + WEBGL_ENABLED, value.webGlEnabled)
             putBoolean(prefix + LEGACY_COMPATIBILITY, value.legacyCompatibility)
+            putBoolean(prefix + OVERSIZED_TEXTURE_COMPATIBILITY, value.oversizedTextureCompatibility)
             putBoolean(prefix + IGNORE_MISSING_FILES, value.ignoreMissingFiles)
             putBoolean(prefix + FILE_SYSTEM_SANDBOX_ENABLED, value.fileSystemSandboxEnabled)
             putInt(prefix + FPS_LIMIT, value.fpsLimit ?: FPS_AUTO)
@@ -293,6 +296,7 @@ class AppGraph(context: Context) {
         const val ENGINE_MODE = "runtime_engine_mode"
         const val WEBGL_ENABLED = "runtime_webgl_enabled"
         const val LEGACY_COMPATIBILITY = "runtime_legacy_compatibility"
+        const val OVERSIZED_TEXTURE_COMPATIBILITY = "runtime_oversized_texture_compatibility"
         const val IGNORE_MISSING_FILES = "runtime_ignore_missing_files"
         const val FILE_SYSTEM_SANDBOX_ENABLED = "runtime_file_system_sandbox_enabled"
         const val FPS_LIMIT = "runtime_fps_limit"
@@ -316,6 +320,7 @@ class AppGraph(context: Context) {
             ENGINE_MODE,
             WEBGL_ENABLED,
             LEGACY_COMPATIBILITY,
+            OVERSIZED_TEXTURE_COMPATIBILITY,
             IGNORE_MISSING_FILES,
             FILE_SYSTEM_SANDBOX_ENABLED,
             FPS_LIMIT,

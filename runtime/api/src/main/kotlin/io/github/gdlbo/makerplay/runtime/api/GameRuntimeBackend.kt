@@ -83,6 +83,8 @@ data class RuntimeSettings(
     val engineMode: RuntimeEngineMode = RuntimeEngineMode.AUTO,
     val webGlEnabled: Boolean = true,
     val legacyCompatibility: Boolean = true,
+    /** Crop oversized image frames before Pixi sprite batching; requires a game restart. */
+    val oversizedTextureCompatibility: Boolean = true,
     val ignoreMissingFiles: Boolean = true,
     val fileSystemSandboxEnabled: Boolean = true,
     val fpsLimit: Int? = null,
