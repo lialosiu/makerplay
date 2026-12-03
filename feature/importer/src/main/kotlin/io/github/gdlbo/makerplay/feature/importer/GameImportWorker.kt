@@ -131,6 +131,11 @@ class GameImportWorker(
                     progress.totalFiles,
                 )
             }
+            ImportPhase.DECRYPTING -> applicationContext.getString(
+                R.string.import_notification_decrypting,
+                progress.copiedFiles,
+                progress.totalFiles,
+            )
             ImportPhase.FINALIZING -> applicationContext.getString(R.string.import_notification_finalizing)
             null -> applicationContext.getString(
                 if (installMode == GameInstallMode.DIRECT) {

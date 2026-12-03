@@ -21,6 +21,7 @@
     <string name="copying_game_files">Копирование файлов игры…</string>
     <string name="scanning_game_files">Поиск файлов игры: найдено %1$d</string>
     <string name="finalizing_game_import">Завершение добавления игры…</string>
+    <string name="decrypting_game_files">Расшифровка файлов WOLF: %1$d из %2$d</string>
     <string name="cancel_import">Отменить импорт</string>
     <string name="import_completed">Игра добавлена в библиотеку</string>
     <string name="delete_game">Удалить игру</string>

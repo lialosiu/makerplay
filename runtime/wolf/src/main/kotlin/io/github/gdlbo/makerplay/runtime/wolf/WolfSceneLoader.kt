@@ -11,6 +11,7 @@ import io.github.gdlbo.makerplay.wolfformat.GameDat
 import io.github.gdlbo.makerplay.wolfformat.MapFile
 import io.github.gdlbo.makerplay.wolfformat.TileSetData
 import io.github.gdlbo.makerplay.wolfformat.WolfFormatException
+import io.github.gdlbo.makerplay.wolfformat.WolfSystemMaps
 
 /**
  * High-fidelity frame compositor for WOLF RPG:
@@ -50,9 +51,15 @@ object WolfSceneLoader {
     private const val DISPLAY_TYPE_EASY_WINDOW = 4
 
     fun loadStaticFrame(source: GameDataSource, project: GameDat): StaticFrame {
-        val map = loadInitialMap(source)
+        val system = WolfSystemMaps.load(source)
+        val start = system.start()
+        val map = MapFile.parse(source.read(system.mapPath(start.mapId)))
+        if (start.x >= map.width || start.y >= map.height) {
+            throw WolfFormatException("WOLF starting position is outside the map")
+        }
         val tilesets = TileSetData.parse(source.read("Data/BasicData/TileSetData.dat"))
-        return composeFrame(source, project, map, tilesets)
+        val position = WolfGameEngine.Position(start.x, start.y)
+        return composeFrame(source, project, map, tilesets, cameraTile = position, heroTile = position)
     }
 
     /**
@@ -847,28 +854,6 @@ object WolfSceneLoader {
 
     internal fun startingHeroGraphic(project: GameDat): String? =
         project.startingHeroGraphic.takeIf { it.isNotBlank() }
-
-    private fun loadInitialMap(source: GameDataSource): MapFile {
-        val errors = mutableListOf<String>()
-        val names = source.list("Data/MapData")
-            .filter { it.endsWith(".mps", true) }
-            .sorted()
-            .ifEmpty {
-                (1..20).map { "Map%03d.mps".format(it) }.filter { source.has("Data/MapData/$it") }
-            }
-        for (name in names) {
-            val bytes = runCatching { source.read("Data/MapData/$name") }.getOrNull() ?: continue
-            val map = runCatching { MapFile.parse(bytes) }.getOrElse {
-                errors += "$name: ${it.message?.take(60)}"
-                continue
-            }
-            return map
-        }
-        throw WolfFormatException(
-            "No parseable map under Data/MapData (${errors.size} tried)" +
-                if (errors.isNotEmpty()) ": ${errors.first()}" else "",
-        )
-    }
 
     private fun decodeBitmap(source: GameDataSource, path: String): Bitmap {
         val bytes = source.read(path)

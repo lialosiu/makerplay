@@ -334,6 +334,7 @@ impl Drop for RunningLoop {
     fn drop(&mut self) {
         // SDL_Quit destroys audio streams; release Rust owners first.
         self.state.disable_audio();
+        crate::renderer::reset();
         self.window = None;
     }
 }
@@ -1373,8 +1374,8 @@ pub extern "system" fn Java_io_github_gdlbo_makerplay_runtime_wolf_WolfNativeJni
 /// Starts the Rust loop on the app's **own** `Surface`.
 ///
 /// `surface` is a `android.view.Surface` (a `jobject`). Its `ANativeWindow` is
-/// acquired with `ANativeWindow_fromSurface`, handed to SDL through the vendored
-/// patch, and released by SDL when the window is destroyed.
+/// acquired with `ANativeWindow_fromSurface` and handed to SDL through the
+/// vendored patch, which acquires its own reference.
 ///
 /// This is the difference from `nativeLoopStart`: the app keeps the surface, so
 /// SDL's own input path stays valid, and the loop can own input as well as render.
@@ -1402,8 +1403,7 @@ pub extern "system" fn Java_io_github_gdlbo_makerplay_runtime_wolf_WolfNativeJni
             .unwrap_or(std::ptr::null_mut());
     }
 
-    // ANativeWindow_fromSurface increments the window's reference count; SDL takes
-    // ownership and releases it on destroy, the same contract as its JNI path.
+    // SDL acquires a separate reference; always release the caller's reference.
     let native_window = match crate::sdl::native_window_from_surface(&mut env, &surface) {
         Ok(ptr) if !ptr.is_null() => ptr,
         Ok(_) => {
@@ -1447,6 +1447,7 @@ pub extern "system" fn Java_io_github_gdlbo_makerplay_runtime_wolf_WolfNativeJni
         });
         Ok(())
     });
+    crate::sdl::release_native_window(native_window);
 
     match result {
         Ok(()) => env

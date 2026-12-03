@@ -1,8 +1,10 @@
 package io.github.gdlbo.makerplay.feature.importer
 
 import io.github.gdlbo.makerplay.model.GameSummary
+import io.github.gdlbo.makerplay.model.GameEngine
 import io.github.gdlbo.makerplay.model.defaultBackendId
 import io.github.gdlbo.makerplay.vfs.GameFileIndex
+import io.github.gdlbo.makerplay.wolfformat.GameDat
 import io.github.gdlbo.makerplay.wolfformat.WolfArchiveReader
 import io.github.gdlbo.makerplay.wolfformat.WolfFormatException
 import kotlinx.coroutines.Dispatchers
@@ -11,8 +13,12 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.nio.file.Files
+import java.nio.file.LinkOption
 import java.util.Locale
 import java.util.UUID
+
+internal const val WOLF_DECRYPTED_DIRECTORY = "MakerPlay-decrypted"
 
 class GameImportEngine(
     private val detector: GameDetector = GameDetector(),
@@ -58,7 +64,15 @@ class GameImportEngine(
         onProgress: suspend (ImportProgress) -> Unit,
         sourceLocation: String?,
     ): ImportResult = withContext(Dispatchers.IO) {
-        val entries = scanEntries(source, onProgress)
+        val scanned = scanEntries(source, onProgress)
+        val originalEntries = scanned.filterNot {
+            it.relativePath.substringBefore('/').equals(WOLF_DECRYPTED_DIRECTORY, ignoreCase = true)
+        }
+        val entries = if (originalEntries.any { it.relativePath.endsWith(".wolf", ignoreCase = true) }) {
+            originalEntries
+        } else {
+            scanned
+        }
         val detected = detector.detect(entries, source.rootName ?: sourceRoot.name)
         val selected = entries
             .filter { it.relativePath.startsWith(detected.sourcePrefix, ignoreCase = true) }
@@ -83,13 +97,20 @@ class GameImportEngine(
             ?.let { File(canonicalSource, it).canonicalFile }
             ?: canonicalSource
 
-        // Direct play can only see files on disk. Packed Game.exe / EVB entries are
-        // expanded into synthetic ImportSource rows for detection, then discarded with
-        // the spool — so fall back to copy when any selected game file is not loose.
+        // Packed EVB entries are synthetic and disappear when the spool is removed.
         val contentRootUsable = contentRoot.isDirectory &&
             contentRoot.toPath().startsWith(canonicalSource.toPath())
         val missingLooseFiles = !contentRootUsable || selected.any { entry ->
             !File(contentRoot, entry.relativePath).isFile
+        }
+        val hasWolfArchives = detected.engine == GameEngine.WOLF &&
+            selected.any { it.relativePath.endsWith(".wolf", ignoreCase = true) }
+        if (hasWolfArchives) {
+            store.requireUniqueSource(sourceLocation, contentRoot.canonicalPath)
+            return@withContext linkDecryptedWolf(
+                selected, detected, canonicalSource, contentRoot.takeUnless { missingLooseFiles },
+                store, importId, onProgress, sourceLocation,
+            )
         }
         if (missingLooseFiles) {
             return@withContext importExpanded(source, store, importId, onProgress, sourceLocation)
@@ -106,8 +127,6 @@ class GameImportEngine(
                 selected.size.toLong()
             )
         )
-        validateWolfArchives(contentRoot)
-
         val staging = store.begin(importId)
         try {
             val game = detected.toGameSummary(importId)
@@ -131,6 +150,50 @@ class GameImportEngine(
             ImportResult(game, installed.name)
         } catch (error: Throwable) {
             store.abort(staging)
+            throw error
+        }
+    }
+
+    private suspend fun linkDecryptedWolf(
+        selected: List<ImportEntry>,
+        detected: DetectedGame,
+        sourceRoot: File,
+        archiveRoot: File?,
+        store: PrivateGameStore,
+        importId: String,
+        onProgress: suspend (ImportProgress) -> Unit,
+        sourceLocation: String?,
+    ): ImportResult {
+        val output = File(sourceRoot, WOLF_DECRYPTED_DIRECTORY)
+        if (Files.exists(output.toPath(), LinkOption.NOFOLLOW_LINKS) ||
+            sourceRoot.listFiles()?.any { it.name.equals(WOLF_DECRYPTED_DIRECTORY, ignoreCase = true) } == true
+        ) {
+            throw ImportFailure("The WOLF output directory '$WOLF_DECRYPTED_DIRECTORY' already exists; move or remove it before importing.")
+        }
+        val staging = store.begin(importId)
+        var created = false
+        var committed = false
+        try {
+            if (!output.mkdir()) throw ImportFailure("Cannot create WOLF output directory in the selected folder.")
+            created = true
+            val toCopy = if (archiveRoot == null) selected else selected.filterNot {
+                it.relativePath.endsWith(".wolf", ignoreCase = true)
+            }
+            val copiedBytes = copyEntries(toCopy, output, onProgress)
+            extractWolfArchives(output, selected, copiedBytes, onProgress, archiveRoot)
+            currentCoroutineContext().ensureActive()
+            onProgress(ImportProgress(ImportPhase.FINALIZING, 0L, 0L, 0L, 0L))
+            val game = detected.toGameSummary(importId)
+            GameFileIndex.build(output).write(staging)
+            store.writeMetadata(staging, game, directSource = output, sourceLocation = sourceLocation)
+            val installed = store.commit(staging, game.id)
+            committed = true
+            return ImportResult(game, installed.name)
+        } catch (error: Throwable) {
+            store.abort(staging)
+            if (created && !committed && !output.deleteRecursively()) {
+                throw ImportFailure("Cannot remove incomplete WOLF output directory: ${output.path}", error)
+            }
             throw error
         }
     }
@@ -162,77 +225,22 @@ class GameImportEngine(
             .filter { it.relativePath.isNotBlank() }
             .filterNot(::isReservedRootFile)
         validateEntries(selected)
-        val totalBytes = if (selected.any { it.size <= 0L }) {
-            0L
-        } else {
-            selected.sumOf { it.size }
-        }
-        onProgress(ImportProgress(ImportPhase.COPYING, 0L, totalBytes, 0L, selected.size.toLong()))
         val staging = store.begin(importId)
-        var copiedBytes = 0L
-        var copiedFiles = 0L
-        val progressThrottle = ProgressThrottle()
         try {
-            selected.forEach { entry ->
-                coroutineContext.ensureActive()
-                val destination = resolveDestination(staging, entry.relativePath)
-                val parent = requireNotNull(destination.parentFile)
-                check(parent.isDirectory || parent.mkdirs()) { "Unable to create import directory" }
-                entry.open().use { input ->
-                    FileOutputStream(destination).use { output ->
-                        val buffer = ByteArray(COPY_BUFFER_BYTES)
-                        var fileBytes = 0L
-                        while (true) {
-                            coroutineContext.ensureActive()
-                            val read = input.read(buffer)
-                            if (read < 0) break
-                            output.write(buffer, 0, read)
-                            fileBytes += read
-                            copiedBytes += read
-                            if (fileBytes > MAX_FILE_BYTES) {
-                                throw ImportFailure("A game file exceeds the supported size.")
-                            }
-                            require(copiedBytes <= MAX_TOTAL_BYTES) { "Import exceeds the supported size" }
-                            if (progressThrottle.shouldReport()) {
-                                onProgress(
-                                    ImportProgress(
-                                        ImportPhase.COPYING,
-                                        copiedBytes,
-                                        totalBytes,
-                                        copiedFiles,
-                                        selected.size.toLong(),
-                                    ),
-                                )
-                            }
-                        }
-                        output.fd.sync()
-                    }
-                }
-                copiedFiles++
-                if (copiedFiles == selected.size.toLong() || progressThrottle.shouldReport()) {
-                    onProgress(
-                        ImportProgress(
-                            ImportPhase.COPYING,
-                            copiedBytes,
-                            totalBytes,
-                            copiedFiles,
-                            selected.size.toLong(),
-                        ),
-                    )
-                }
+            val copiedBytes = copyEntries(selected, staging, onProgress)
+            if (sourceLayout.engine == GameEngine.WOLF) {
+                extractWolfArchives(staging, selected, copiedBytes, onProgress)
             }
             onProgress(
                 ImportProgress(
                     ImportPhase.FINALIZING,
                     copiedBytes,
-                    totalBytes,
-                    copiedFiles,
+                    if (selected.any { it.size <= 0L }) 0L else selected.sumOf { it.size },
+                    selected.size.toLong(),
                     selected.size.toLong(),
                 ),
             )
-            validateWolfArchives(staging)
-            val detected = detector.detect(staging.asImportSource().entries(), fallbackTitle)
-            val game = detected.toGameSummary(importId)
+            val game = sourceLayout.toGameSummary(importId)
             GameFileIndex.build(staging).write()
             store.writeMetadata(staging, game, sourceLocation = sourceLocation)
             val installed = store.commit(staging, game.id)
@@ -241,6 +249,67 @@ class GameImportEngine(
             store.abort(staging)
             throw error
         }
+    }
+
+    private suspend fun copyEntries(
+        selected: List<ImportEntry>,
+        destinationRoot: File,
+        onProgress: suspend (ImportProgress) -> Unit,
+    ): Long {
+        val totalBytes = if (selected.any { it.size <= 0L }) 0L else selected.sumOf { it.size }
+        onProgress(ImportProgress(ImportPhase.COPYING, 0L, totalBytes, 0L, selected.size.toLong()))
+        var copiedBytes = 0L
+        var copiedFiles = 0L
+        val progressThrottle = ProgressThrottle()
+        selected.forEach { entry ->
+            currentCoroutineContext().ensureActive()
+            val destination = resolveDestination(destinationRoot, entry.relativePath)
+            val parent = requireNotNull(destination.parentFile)
+            check(parent.isDirectory || parent.mkdirs()) { "Unable to create import directory" }
+            entry.open().use { input ->
+                FileOutputStream(destination).use { output ->
+                    val buffer = ByteArray(COPY_BUFFER_BYTES)
+                    var fileBytes = 0L
+                    while (true) {
+                        currentCoroutineContext().ensureActive()
+                        val read = input.read(buffer)
+                        if (read < 0) break
+                        output.write(buffer, 0, read)
+                        fileBytes += read
+                        copiedBytes += read
+                        if (fileBytes > MAX_FILE_BYTES) {
+                            throw ImportFailure("A game file exceeds the supported size.")
+                        }
+                        require(copiedBytes <= MAX_TOTAL_BYTES) { "Import exceeds the supported size" }
+                        if (progressThrottle.shouldReport()) {
+                            onProgress(
+                                ImportProgress(
+                                    ImportPhase.COPYING,
+                                    copiedBytes,
+                                    totalBytes,
+                                    copiedFiles,
+                                    selected.size.toLong(),
+                                ),
+                            )
+                        }
+                    }
+                    output.fd.sync()
+                }
+            }
+            copiedFiles++
+            if (copiedFiles == selected.size.toLong() || progressThrottle.shouldReport()) {
+                onProgress(
+                    ImportProgress(
+                        ImportPhase.COPYING,
+                        copiedBytes,
+                        totalBytes,
+                        copiedFiles,
+                        selected.size.toLong(),
+                    ),
+                )
+            }
+        }
+        return copiedBytes
     }
 
     private suspend fun scanEntries(
@@ -300,20 +369,150 @@ class GameImportEngine(
         return entries
     }
 
-    /** Rejects deployments whose `.wolf` archives cannot be read without an external key. */
-    private fun validateWolfArchives(root: File) {
-        root.walkTopDown()
-            .filter { it.isFile && it.extension.equals("wolf", true) }
-            .forEach { file ->
-                try {
-                    WolfArchiveReader(file).entries()
-                } catch (e: WolfFormatException) {
-                    throw ImportFailure(
-                        "The game data is stored in encrypted archives; " +
-                            "decryption is not supported.",
-                    )
+    private suspend fun extractWolfArchives(
+        root: File,
+        selected: List<ImportEntry>,
+        copiedBytes: Long,
+        onProgress: suspend (ImportProgress) -> Unit,
+        archiveRoot: File? = null,
+    ) {
+        val source = archiveRoot ?: root
+        val archives = selected.filter { it.relativePath.endsWith(".wolf", true) }
+            .map { entry ->
+                val file = resolveDestination(source, entry.relativePath)
+                if (!Files.isRegularFile(file.toPath(), LinkOption.NOFOLLOW_LINKS)) {
+                    throw ImportFailure("A WOLF archive is no longer available.")
+                }
+                file
+            }
+            .sortedBy { it.relativeTo(source).invariantSeparatorsPath.lowercase(Locale.ROOT) }
+        if (archives.isEmpty()) return
+        onProgress(ImportProgress(ImportPhase.DECRYPTING, 0L, 0L, 0L, 0L))
+
+        val gameDat = listOf(
+            File(root, "Game.dat"),
+            File(root, "Data/BasicData/Game.dat"),
+            File(root, "BasicData/Game.dat"),
+        ).firstOrNull(File::isFile)
+        val archiveKey = try {
+            gameDat?.let { GameDat.parse(it.readBytes()).encryptionKey }.orEmpty()
+        } catch (e: WolfFormatException) {
+            throw ImportFailure("The WOLF game settings could not be read.", e)
+        }
+
+        data class Extraction(val archive: File, val reader: WolfArchiveReader, val entry: WolfArchiveReader.Entry, val path: String)
+        val loose = selected.asSequence().filterNot { it.relativePath.endsWith(".wolf", true) }
+            .map { it.relativePath.lowercase(Locale.ROOT) }.toSet()
+        data class PathNode(val path: String, val directory: Boolean)
+        val paths = mutableMapOf<String, PathNode>()
+        fun registerPath(path: String, existing: Boolean): String {
+            var actual = ""
+            val segments = path.split('/')
+            segments.forEachIndexed { index, segment ->
+                val candidate = listOf(actual, segment).filter(String::isNotEmpty).joinToString("/")
+                val key = candidate.lowercase(Locale.ROOT)
+                val directory = index < segments.lastIndex
+                val previous = paths[key]
+                if (previous != null) {
+                    if (previous.directory != directory || (existing && previous.path != candidate)) {
+                        throw ImportFailure("The WOLF game contains conflicting file or directory paths.")
+                    }
+                    actual = previous.path
+                } else {
+                    paths[key] = PathNode(candidate, directory)
+                    actual = candidate
                 }
             }
+            return actual
+        }
+        selected.forEach { registerPath(it.relativePath, existing = true) }
+        val plannedPaths = HashSet<String>()
+        val planned = mutableListOf<Extraction>()
+        var total = 0L
+        archives.forEach { file ->
+            currentCoroutineContext().ensureActive()
+            try {
+                val reader = WolfArchiveReader(file, archiveKey)
+                reader.entries().forEachIndexed { index, entry ->
+                    if (index % 256 == 0) currentCoroutineContext().ensureActive()
+                    val path = wolfExtractionPath(source, file, entry.path)
+                    validateRelativePath(path)
+                    if ('/' !in path && path.lowercase(Locale.ROOT) in GameFileIndex.RESERVED_FILE_NAMES) {
+                        throw ImportFailure("The WOLF archive contains a reserved file path.")
+                    }
+                    if (path.endsWith(".wolf", ignoreCase = true)) {
+                        throw ImportFailure("Nested WOLF archives are not supported.")
+                    }
+                    val normalized = path.lowercase(Locale.ROOT)
+                    if (!plannedPaths.add(normalized)) {
+                        throw ImportFailure("The WOLF archives contain duplicate file paths.")
+                    }
+                    if (normalized !in loose) {
+                        val actualPath = registerPath(path, existing = false)
+                        if (entry.size < 0 || entry.size > MAX_FILE_BYTES || entry.size > MAX_TOTAL_BYTES - total) {
+                            throw ImportFailure("The WOLF archive exceeds the supported size.")
+                        }
+                        total += entry.size
+                        planned.add(Extraction(file, reader, entry, actualPath))
+                    }
+                }
+            } catch (e: WolfFormatException) {
+                throw ImportFailure(
+                    "Cannot read WOLF archive '${file.name}': ${e.message}",
+                    e,
+                )
+            }
+        }
+        if (copiedBytes > MAX_TOTAL_BYTES - total) throw ImportFailure("Import exceeds the supported size.")
+        var processedBytes = 0L
+        var processedFiles = 0L
+        val progressThrottle = ProgressThrottle()
+        suspend fun report() = onProgress(
+            ImportProgress(ImportPhase.DECRYPTING, processedBytes, total, processedFiles, planned.size.toLong()),
+        )
+        report()
+        for (item in planned) {
+            currentCoroutineContext().ensureActive()
+            val bytes = try {
+                item.reader.extract(item.entry)
+            } catch (e: WolfFormatException) {
+                throw ImportFailure("Cannot decrypt WOLF archive '${item.archive.name}': ${e.message}", e)
+            }
+            currentCoroutineContext().ensureActive()
+            val destination = resolveDestination(root, item.path)
+            val parent = requireNotNull(destination.parentFile)
+            if (!parent.isDirectory && !parent.mkdirs()) {
+                throw ImportFailure("Cannot create WOLF archive output directory.")
+            }
+            if (destination.exists()) throw ImportFailure("The WOLF archive contains a conflicting file path.")
+            FileOutputStream(destination).use { output ->
+                output.write(bytes)
+                output.fd.sync()
+            }
+            processedBytes += bytes.size
+            processedFiles++
+            if (processedFiles == planned.size.toLong() || progressThrottle.shouldReport()) report()
+        }
+        if (archiveRoot == null) {
+            archives.forEach { archive ->
+                currentCoroutineContext().ensureActive()
+                if (!archive.delete()) throw ImportFailure("Cannot remove the copied WOLF archive after extraction.")
+            }
+        }
+    }
+
+    private fun wolfExtractionPath(root: File, archive: File, entry: String): String {
+        validateRelativePath(entry)
+        val parent = archive.parentFile.relativeTo(root).invariantSeparatorsPath
+            .takeUnless { it == "." }.orEmpty()
+        val base = listOf(parent, archive.nameWithoutExtension).filter(String::isNotEmpty).joinToString("/")
+        return when {
+            entry.equals(base, true) || entry.startsWith("$base/", true) -> entry
+            entry.equals(archive.nameWithoutExtension, true) ||
+                entry.startsWith("${archive.nameWithoutExtension}/", true) ->
+                listOf(parent, entry).filter(String::isNotEmpty).joinToString("/")
+            else -> "$base/$entry"
+        }
     }
 
     private fun validateRelativePath(path: String) {

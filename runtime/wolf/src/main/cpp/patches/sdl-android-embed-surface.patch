@@ -46,12 +46,12 @@ index 4652b5f6b..11f3279e7 100644
 +       its input dispatch path. Without this SDL can only take a window from
 +       Android_JNI_GetNativeWindow(), which requires an SDLActivity host.
 +
-+       The supplied window is already acquired by the caller (ANativeWindow_fromSurface
-+       increments the reference count), and SDL releases it on destroy, so the
-+       ownership transfer is the same as the JNI path. */
++       SDL acquires its own reference, independent of the caller's reference. */
 +    data->native_window = (ANativeWindow *)SDL_GetPointerProperty(
 +        create_props, SDL_PROP_WINDOW_ANDROID_WINDOW_POINTER, NULL);
-+    if (!data->native_window) {
++    if (data->native_window) {
++        ANativeWindow_acquire(data->native_window);
++    } else {
 +        data->native_window = Android_JNI_GetNativeWindow();
 +    }
      if (!data->native_window) {

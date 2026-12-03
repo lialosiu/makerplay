@@ -45,6 +45,9 @@ class WolfRenderSurface(context: Context) : SurfaceView(context), SurfaceHolder.
      */
     var onLoopReady: (() -> Unit)? = null
 
+    /** Called on the UI thread when the render loop cannot start or fails. */
+    var onLoopError: ((String) -> Unit)? = null
+
     /**
      * Called after each loop step with the input the loop's SDL queue holds.
      *
@@ -107,11 +110,14 @@ class WolfRenderSurface(context: Context) : SurfaceView(context), SurfaceHolder.
     private fun startLoop(holder: SurfaceHolder, width: Int, height: Int) {
         if (renderThread != null) return
         val surface = holder.surface
+        running = true
         renderThread = Thread({
             val jni = WolfNativeJni()
             if (!jni.isAvailable) {
+                running = false
                 loopError = "native library unavailable"
                 Log.w(TAG, loopError)
+                post { onLoopError?.invoke(loopError) }
                 return@Thread
             }
             val error = jni.loopStartOnSurface(
@@ -124,29 +130,39 @@ class WolfRenderSurface(context: Context) : SurfaceView(context), SurfaceHolder.
             )
             loopError = error
             if (error.isNotEmpty()) {
+                running = false
                 Log.e(TAG, "loop start failed: $error")
+                post { onLoopError?.invoke(error) }
                 return@Thread
             }
-            running = true
             Log.i(TAG, "loop owns surface ${width}x${height}")
-            onLoopReady?.invoke()
-            while (running) {
-                val alive = runCatching { jni.loopStep() }.getOrElse { failure ->
-                    Log.e(TAG, "loop step failed", failure)
-                    false
+            try {
+                if (!running) return@Thread
+                onLoopReady?.invoke()
+                while (running) {
+                    val alive = jni.loopStep()
+                    if (!alive) {
+                        if (running) {
+                            post { onLoopError?.invoke("The WOLF render loop stopped unexpectedly.") }
+                        }
+                        break
+                    }
+                    val key = jni.loopPollKey()
+                    val cursor = jni.loopCursor()
+                    onLoopInput?.invoke(
+                        key,
+                        cursor?.first ?: -1,
+                        cursor?.second ?: -1,
+                        key == SDL_KEY_LEFT_DOWN,
+                    )
                 }
-                if (!alive) {
-                    running = false
-                    break
-                }
-                val key = jni.loopPollKey()
-                val cursor = jni.loopCursor()
-                onLoopInput?.invoke(
-                    key,
-                    cursor?.first ?: -1,
-                    cursor?.second ?: -1,
-                    key == SDL_KEY_LEFT_DOWN,
-                )
+            } catch (failure: Exception) {
+                Log.e(TAG, "loop step failed", failure)
+                val message = failure.message ?: "The WOLF render loop failed."
+                post { onLoopError?.invoke(message) }
+            } finally {
+                running = false
+                jni.loopStop()
             }
         }, "wolf-render").apply {
             priority = Thread.MAX_PRIORITY
@@ -157,8 +173,11 @@ class WolfRenderSurface(context: Context) : SurfaceView(context), SurfaceHolder.
     private fun stopLoop() {
         running = false
         renderThread?.join(1000)
-        renderThread = null
-        runCatching { WolfNativeJni().loopStop() }
+        if (renderThread?.isAlive == true) {
+            Log.e(TAG, "render thread did not stop after surface destruction")
+        } else {
+            renderThread = null
+        }
     }
 
     // ---- Input ----------------------------------------------------------------

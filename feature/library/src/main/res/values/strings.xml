@@ -22,6 +22,7 @@
     <string name="copying_game_files">Copying game files…</string>
     <string name="scanning_game_files">Scanning game files: %1$d found</string>
     <string name="finalizing_game_import">Finishing game setup…</string>
+    <string name="decrypting_game_files">Decrypting WOLF files: %1$d of %2$d</string>
     <string name="cancel_import">Cancel import</string>
     <string name="import_completed">Game added to your library</string>
     <string name="delete_game">Delete game</string>

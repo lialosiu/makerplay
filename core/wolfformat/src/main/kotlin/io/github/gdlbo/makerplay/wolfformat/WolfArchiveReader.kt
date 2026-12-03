@@ -7,18 +7,9 @@ import java.nio.charset.Charset
 /**
  * Reader for WOLF RPG `.wolf` archives (DxLib "DXArchive" containers).
  *
- * Clean-room implementation of the documented DX layout:
- * - Header (64 bytes): u16 'DX' magic, u16 version, u32 header size, then
- *   64-bit offsets to the data area, name table, file table, and directory
- *   table, plus character-code format, flags, and huffman settings.
- * - The whole header area (name/file/directory tables included) is XOR-encoded
- *   with a 7-byte archive key derived from two CRC-32 values over the key
- *   string (Game.dat's encryption key).
- * - Each file is additionally XOR-encoded with a per-file key built from the
- *   key string, the file name, and its parent directory names; the stream
- *   position is seeded with the file's own uncompressed size.
- *
- * Compressed entries are rejected explicitly rather than mis-decoded.
+ * The WOLF 3.31 archive format uses an encrypted DX v8 index and supports
+ * Huffman/LZ-compressed entries. Other newer WOLF encryption versions are
+ * rejected explicitly; the legacy reader retains its existing limitations.
  */
 class WolfArchiveReader(
     private val file: File,
@@ -39,10 +30,21 @@ class WolfArchiveReader(
         override fun hashCode(): Int = path.hashCode()
     }
 
+    private val modern: Wolf331Archive? by lazy {
+        RandomAccessFile(file, "r").use { raf ->
+            if (raf.length() < HEADER_BYTES) return@use null
+            val head = ByteArray(HEADER_BYTES).also { raf.readFully(it) }
+            if (head[0] == 0x44.toByte() && head[1] == 0x58.toByte() &&
+                (head[46].toInt() and 255) or ((head[47].toInt() and 255) shl 8) == 331
+            ) Wolf331Archive(file, head, limits) else null
+        }
+    }
+
     private val root: Node by lazy { open() }
 
     /** Lists every file entry, using '/'-separated paths relative to the archive root. */
     fun entries(): List<Entry> {
+        modern?.let { return it.entries() }
         val out = mutableListOf<Entry>()
         fun visit(node: Node, prefix: String) {
             if (!node.isDirectory) {
@@ -66,6 +68,7 @@ class WolfArchiveReader(
 
     /** Reads and decodes one entry into memory. */
     fun extract(entry: Entry): ByteArray {
+        modern?.let { return it.extract(entry) }
         if (entry.compressed) {
             throw WolfFormatException("Compressed .wolf entry '${entry.path}' is not supported yet")
         }
@@ -99,6 +102,14 @@ class WolfArchiveReader(
         val head = ByteArray(HEADER_BYTES).also { readFully(raf, 0, it) }
         val plaintextMagic =
             (head[0].toInt() and 0xFF) == 0x44 && (head[1].toInt() and 0xFF) == 0x58
+        if (plaintextMagic) {
+            val cryptVersion = (head[46].toInt() and 0xFF) or ((head[47].toInt() and 0xFF) shl 8)
+            if (cryptVersion != 0) {
+                throw WolfFormatException(
+                    "WOLF archive encryption version $cryptVersion is not supported",
+                )
+            }
+        }
         val useKey = !plaintextMagic
 
         val archiveKey = deriveKey(keyString)

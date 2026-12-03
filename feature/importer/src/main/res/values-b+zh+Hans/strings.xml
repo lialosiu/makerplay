@@ -14,7 +14,7 @@
     <string name="copy_mode">复制</string>
     <string name="direct_mode">直接运行</string>
     <string name="copy_mode_description">复制：需要额外空间，首次导入较慢，但之后游戏运行可能更快</string>
-    <string name="direct_mode_description">直接运行：无需复制，添加更快，但需要完整文件访问权限，且原始文件夹必须始终可用</string>
+    <string name="direct_mode_description">直接运行：需要完整文件访问权限，且原始文件夹必须始终可用。WOLF 归档会解密到所选文件夹的 MakerPlay-decrypted 目录，原始归档不受影响。</string>
     <string name="game_folder_badge">游戏文件夹</string>
     <string name="empty_folder_title">此文件夹为空</string>
     <string name="empty_folder_description">请选择包含游戏文件的文件夹</string>
@@ -37,6 +37,7 @@
     <string name="import_notification_scanning">正在扫描游戏文件：已找到 %1$d 个</string>
     <string name="import_notification_copying">正在复制：%1$d%% · %2$d / %3$d 个文件</string>
     <string name="import_notification_finalizing">正在完成游戏配置…</string>
+    <string name="import_notification_decrypting">正在解密 WOLF 文件：%1$d / %2$d</string>
     <string name="link_notification_title">正在添加 RPG Maker 游戏</string>
     <string name="link_notification_text">正在为所选文件夹中的文件建立索引</string>
 </resources>

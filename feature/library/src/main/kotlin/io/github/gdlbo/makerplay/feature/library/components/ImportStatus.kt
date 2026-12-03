@@ -52,6 +52,11 @@ internal fun ImportStatus(state: ImportUiState, onCancel: () -> Unit) {
                             )
                         }
 
+                        ImportPhase.DECRYPTING -> stringResource(
+                            R.string.decrypting_game_files,
+                            progress.copiedFiles,
+                            progress.totalFiles,
+                        )
                         ImportPhase.FINALIZING -> stringResource(R.string.finalizing_game_import)
                     },
                     style = MaterialTheme.typography.titleSmall,

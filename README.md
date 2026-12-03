@@ -13,6 +13,7 @@
 - Steam and Greenworks compatibility for games that expect desktop services
 - Per-game sandbox with isolated saves, writable files, settings, and web data
 - Safe folder import with the option to copy a game into private storage or run it directly from its original folder
+- Experimental WOLF RPG support: WOLF 3.31 `.wolf` archives are decrypted and unpacked during import, including Huffman/LZ compression; other newer and Pro archive encryption modes are not yet supported. For direct play, decrypted files and loose game files are placed in `MakerPlay-decrypted` inside the selected folder; original archives are preserved. An existing output directory must be moved or removed before importing again, and removing the game from the library leaves that directory untouched.
 - On-screen controls with customizable layouts, plus keyboard and physical gamepad support
 - Optional physical gamepad mapping in app and per-game settings; disable it for games with native controller support without affecting touch controls or keyboards (applies on next launch)
 - Per-game display, performance, compatibility, and runtime settings

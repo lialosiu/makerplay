@@ -52,8 +52,7 @@ class GameDetector(
         // renamed); the data files are the authoritative WOLF signature.
 
         // Archive-only layout: all data lives in .wolf containers
-        // (e.g. Data/BasicData.wolf) with no loose .dat files. Archives are
-        // read directly; imports fail when a custom encryption key is needed.
+        // (e.g. Data/BasicData.wolf) with no loose .dat files.
         val wolfArchives = entries.keys.filter { it.endsWith(".wolf") }
         val hasPlainWolfData = entries.keys.any {
             it == "commonevent.dat" || it == "data/basicdata/commonevent.dat" ||
@@ -65,7 +64,7 @@ class GameDetector(
                 sourcePrefix = "",
                 engine = GameEngine.WOLF,
                 title = title2.take(MAX_TITLE_LENGTH),
-                engineVersion = "WOLF RPG (encrypted archives)",
+                engineVersion = "WOLF RPG",
                 plugins = emptyList(),
                 artworkRelativePath = entries["icon.png"]?.relativePath,
             )

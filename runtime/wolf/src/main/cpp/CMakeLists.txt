@@ -15,6 +15,9 @@ set(SDL_INSTALL OFF CACHE BOOL "" FORCE)
 # patches/ rather than a fork, so a fresh clone builds the same .so. Applied
 # idempotently: `git apply --reverse --check` succeeding means it is already in.
 set(SDL_PATCH "${CMAKE_CURRENT_SOURCE_DIR}/patches/sdl-android-embed-surface.patch")
+if(NOT EXISTS "${SDL_PATCH}")
+    message(FATAL_ERROR "Missing SDL embedder patch: ${SDL_PATCH}")
+endif()
 if(EXISTS "${SDL_PATCH}")
     execute_process(
         COMMAND git apply --reverse --check "${SDL_PATCH}"
@@ -57,6 +60,10 @@ endif()
 
 set(WOLF_RUST_CRATE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../rust/wolf_native")
 set(WOLF_RUST_LIB "${WOLF_RUST_CRATE_DIR}/target/${WOLF_RUST_TARGET}/release/libwolf_native.a")
+file(GLOB_RECURSE WOLF_RUST_SOURCES CONFIGURE_DEPENDS
+    "${WOLF_RUST_CRATE_DIR}/src/*.rs"
+    "${WOLF_RUST_CRATE_DIR}/Cargo.toml"
+    "${WOLF_RUST_CRATE_DIR}/Cargo.lock")
 
 if(NOT DEFINED ENV{ANDROID_NDK_HOME} AND DEFINED ANDROID_NDK)
     set(ENV{ANDROID_NDK_HOME} "${ANDROID_NDK}")
@@ -68,6 +75,7 @@ add_custom_command(
         ANDROID_NDK_HOME=$ENV{ANDROID_NDK_HOME}
         cargo ndk -t ${ANDROID_ABI} build --release
     WORKING_DIRECTORY "${WOLF_RUST_CRATE_DIR}"
+    DEPENDS ${WOLF_RUST_SOURCES}
     COMMENT "Building Rust wolf_native staticlib for ${ANDROID_ABI}"
     VERBATIM
 )

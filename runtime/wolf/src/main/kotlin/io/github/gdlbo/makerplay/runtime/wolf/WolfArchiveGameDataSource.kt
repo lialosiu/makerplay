@@ -1,6 +1,7 @@
 package io.github.gdlbo.makerplay.runtime.wolf
 
 import io.github.gdlbo.makerplay.wolfformat.GameDataSource
+import io.github.gdlbo.makerplay.wolfformat.GameDat
 import io.github.gdlbo.makerplay.wolfformat.WolfArchiveReader
 import io.github.gdlbo.makerplay.wolfformat.WolfFormatException
 import java.io.File
@@ -9,8 +10,8 @@ import java.io.File
  * Data source for deployments that store everything inside encrypted `.wolf`
  * archives (no loose data files). Plain files still win when present.
  *
- * Archives are decoded with the format's default key; plain files still win
- * when present.
+ * Archives use the encryption key in a loose Game.dat when present; plain
+ * files still win when present.
  */
 class WolfArchiveGameDataSource(
     private val gameRoot: File,
@@ -30,14 +31,22 @@ class WolfArchiveGameDataSource(
                 when {
                     child.isDirectory -> scan(child)
                     child.extension.equals("wolf", true) ->
-                        runCatching { WolfArchiveReader(child, archiveKey) }
-                            .getOrNull()
-                            ?.let { archives.add(child to it) }
+                        archives.add(child to WolfArchiveReader(child, resolvedArchiveKey))
                 }
             }
         }
         scan(gameRoot)
         archives
+    }
+
+    private val resolvedArchiveKey: String by lazy {
+        if (archiveKey.isNotEmpty()) return@lazy archiveKey
+        val gameDat = listOf(
+            gameRoot.resolve(GameDataSource.GAME_DAT),
+            gameRoot.resolve(GameDataSource.DATA_GAME_DAT),
+            gameRoot.resolve("BasicData/Game.dat"),
+        ).firstOrNull(File::isFile) ?: return@lazy ""
+        GameDat.parse(gameDat.readBytes()).encryptionKey
     }
 
     private fun plainFile(relativePath: String): File? {
@@ -57,12 +66,9 @@ class WolfArchiveGameDataSource(
 
     override fun read(relativePath: String): ByteArray {
         plainFile(relativePath)?.let { return it.readBytes() }
-        val wanted = relativePath.lowercase()
-        val suffixes = listOf(wanted, "data/$wanted")
         for ((archive, reader) in readers) {
             val entry = reader.entries().firstOrNull { candidate ->
-                val p = candidate.path.lowercase()
-                suffixes.any { p == it || p.endsWith("/$it") }
+                archivePaths(archive, candidate.path).any { it.equals(relativePath, true) }
             } ?: continue
             return reader.extract(entry)
         }
@@ -79,15 +85,34 @@ class WolfArchiveGameDataSource(
         if (dataPlain.isDirectory) {
             dataPlain.listFiles()?.forEach { names.add(it.name) }
         }
-        for ((_, reader) in readers) {
+        for ((archive, reader) in readers) {
             reader.entries().forEach { entry ->
-                val idx = entry.path.lastIndexOf('/')
-                val parent = if (idx >= 0) entry.path.substring(0, idx) else ""
-                val name = entry.path.substring(idx + 1)
-                if (parent.equals(relativeDir, true)) names.add(name)
+                archivePaths(archive, entry.path).forEach pathLoop@ { path ->
+                    val prefix = relativeDir.trimEnd('/')
+                    val rest = when {
+                        prefix.isEmpty() -> path
+                        path.startsWith("$prefix/", ignoreCase = true) -> path.substring(prefix.length + 1)
+                        else -> return@pathLoop
+                    }
+                    if (rest.isNotEmpty()) names.add(rest.substringBefore('/'))
+                }
             }
         }
         return names.toList()
+    }
+
+    internal fun archivePaths(archive: File, entryPath: String): Set<String> {
+        val parent = archive.parentFile.relativeTo(gameRoot).invariantSeparatorsPath
+            .takeUnless { it == "." }.orEmpty()
+        val archiveRoot = listOf(parent, archive.nameWithoutExtension).filter(String::isNotEmpty).joinToString("/")
+        val paths = linkedSetOf(entryPath, listOf(parent, entryPath).filter(String::isNotEmpty).joinToString("/"))
+        if (!entryPath.equals(archive.nameWithoutExtension, true) &&
+            !entryPath.startsWith("${archive.nameWithoutExtension}/", true)
+        ) paths.add("$archiveRoot/$entryPath")
+        paths.toList().forEach { path ->
+            if (path.startsWith("Data/", true)) paths.add(path.substring(5)) else paths.add("Data/$path")
+        }
+        return paths
     }
 
     override fun close() = Unit

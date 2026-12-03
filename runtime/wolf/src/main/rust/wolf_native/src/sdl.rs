@@ -161,8 +161,7 @@ pub fn prepare_android_backend(env: &mut jni::JNIEnv) -> Result<(), String> {
 /// Acquires the `ANativeWindow` behind a `android.view.Surface`.
 ///
 /// Calls `ANativeWindow_fromSurface`, which increments the window's reference
-/// count; the caller (SDL) releases it with `ANativeWindow_release`. Returns the
-/// raw pointer, or an error when the surface is not a valid Android surface.
+/// count; the caller must release it after creating the SDL window.
 ///
 /// Done here rather than in Kotlin because the pointer never needs to exist on the
 /// Java side, and passing it through a `jlong` would invite a dangling reference.
@@ -187,6 +186,15 @@ pub fn native_window_from_surface(
         return Err("ANativeWindow_fromSurface returned null".to_string());
     }
     Ok(window)
+}
+
+pub fn release_native_window(window: *mut c_void) {
+    extern "C" {
+        fn ANativeWindow_release(window: *mut c_void);
+    }
+    if !window.is_null() {
+        unsafe { ANativeWindow_release(window) }
+    }
 }
 
 /// Owns the SDL window and GL context.
@@ -220,9 +228,7 @@ impl SdlWindow {
     /// `src/video/android/SDL_androidwindow.c` that reads the pointer property at
     /// creation time.
     ///
-    /// `native_window` must be an acquired `ANativeWindow*` (as returned by
-    /// `ANativeWindow_fromSurface`, which increments the reference count); SDL
-    /// releases it on destroy, matching its own JNI path.
+    /// SDL acquires its own reference to `native_window` during window creation.
     pub fn create_with_native_window(
         title: &str,
         width: i32,

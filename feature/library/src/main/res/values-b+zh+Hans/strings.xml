@@ -22,6 +22,7 @@
     <string name="copying_game_files">正在复制游戏文件…</string>
     <string name="scanning_game_files">正在扫描游戏文件：已找到 %1$d 个</string>
     <string name="finalizing_game_import">正在完成游戏配置…</string>
+    <string name="decrypting_game_files">正在解密 WOLF 文件：%1$d / %2$d</string>
     <string name="cancel_import">取消导入</string>
     <string name="import_completed">游戏已添加到游戏库</string>
     <string name="delete_game">删除游戏</string>

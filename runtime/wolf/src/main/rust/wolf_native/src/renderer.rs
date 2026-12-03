@@ -221,3 +221,18 @@ pub fn draw_frame(
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
 }
+
+/// GL objects belong to the current context and cannot be reused after it is destroyed.
+pub fn reset() {
+    let mut state = STATE.lock().unwrap_or_else(|poisoned| poisoned.into_inner());
+    *state = RendererState {
+        initialized: false,
+        program: 0,
+        texture: 0,
+        u_scale: -1,
+        u_tex: -1,
+        uploaded_version: 0,
+        texture_width: 0,
+        texture_height: 0,
+    };
+}

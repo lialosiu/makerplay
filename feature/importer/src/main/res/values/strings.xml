@@ -14,7 +14,7 @@
     <string name="copy_mode">Copy</string>
     <string name="direct_mode">Direct</string>
     <string name="copy_mode_description">Copy: takes extra space and a longer first import, but the game may run faster afterward</string>
-    <string name="direct_mode_description">Direct: adds quickly without a duplicate, but requires full access and the original folder must stay available</string>
+    <string name="direct_mode_description">Direct: requires full access and the original folder must stay available. WOLF archives are decrypted into MakerPlay-decrypted in the selected folder; originals are preserved.</string>
     <string name="game_folder_badge">Game folder</string>
     <string name="empty_folder_title">This folder is empty</string>
     <string name="empty_folder_description">Choose a folder containing the game files</string>
@@ -37,6 +37,7 @@
     <string name="import_notification_scanning">Scanning game files: %1$d found</string>
     <string name="import_notification_copying">Copying: %1$d%% · %2$d of %3$d files</string>
     <string name="import_notification_finalizing">Finishing game setup…</string>
+    <string name="import_notification_decrypting">Decrypting WOLF files: %1$d of %2$d</string>
     <string name="link_notification_title">Adding RPG Maker game</string>
     <string name="link_notification_text">Indexing files in the selected folder</string>
 </resources>

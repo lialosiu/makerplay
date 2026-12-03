@@ -13,7 +13,7 @@
     <string name="copy_mode">Копировать</string>
     <string name="direct_mode">Напрямую</string>
     <string name="copy_mode_description">Копировать: занимает место и дольше импортируется, зато игра потом может работать быстрее</string>
-    <string name="direct_mode_description">Напрямую: добавляется быстро и не дублирует файлы, но нужен полный доступ и исходная папка</string>
+    <string name="direct_mode_description">Напрямую: нужен полный доступ и исходная папка. Архивы WOLF расшифровываются в папку MakerPlay-decrypted внутри выбранной папки; оригиналы сохраняются.</string>
     <string name="game_folder_badge">Папка с игрой</string>
     <string name="empty_folder_title">В этой папке пусто</string>
     <string name="empty_folder_description">Выберите папку с файлами игры</string>
@@ -36,6 +36,7 @@
     <string name="import_notification_scanning">Поиск файлов игры: найдено %1$d</string>
     <string name="import_notification_copying">Копирование: %1$d%% · %2$d из %3$d файлов</string>
     <string name="import_notification_finalizing">Завершение добавления игры…</string>
+    <string name="import_notification_decrypting">Расшифровка файлов WOLF: %1$d из %2$d</string>
     <string name="link_notification_title">Добавление игры RPG Maker</string>
     <string name="link_notification_text">Индексирование файлов в выбранной папке</string>
 </resources>

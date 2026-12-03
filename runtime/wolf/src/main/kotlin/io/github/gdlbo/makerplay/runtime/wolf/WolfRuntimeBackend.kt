@@ -48,6 +48,7 @@ import io.github.gdlbo.makerplay.wolfformat.EventCommand
 import io.github.gdlbo.makerplay.wolfformat.GameDataSource
 import io.github.gdlbo.makerplay.wolfformat.GameDat
 import io.github.gdlbo.makerplay.wolfformat.WolfFormatException
+import io.github.gdlbo.makerplay.wolfformat.WolfSystemMaps
 import io.github.gdlbo.makerplay.input.GameAction
 import io.github.gdlbo.makerplay.wolfformat.CommonEventDat
 import io.github.gdlbo.makerplay.wolfformat.MapFile
@@ -299,6 +300,7 @@ class WolfRuntimeBackend(
             if (frame != null) {
                 val handle = ensureNativeSession(session, nativeBridge)
                 nativeBridge.setStaticFrame(handle, frame.rgba, frame.width, frame.height)
+                synchronized(stored.frameLock) { stored.latestFrame = frame }
                 ready = true
                 onReadyChanged(true)
                 runGameLoop(nativeBridge, handle, stored, uiState, {
@@ -309,7 +311,8 @@ class WolfRuntimeBackend(
 
         // Message/choice presentation over the game surface. Declared after
         // the GL surface so the opaque SurfaceView cannot cover it.
-        if (ready && nativeBridge != null) {
+        val surfaceSession = sessions[session.sessionId]
+        if (ready && nativeBridge != null && surfaceSession != null) {
             val handle = remember(session.sessionId) { ensureNativeSession(session, nativeBridge) }
             // The GL surface keeps a media-overlay Z order so it stays on the
             // input dispatch path. This Compose pointerInput layer also feeds the
@@ -360,6 +363,20 @@ class WolfRuntimeBackend(
                     WolfRenderSurface(ctx).apply {
                         loopGameWidth = virtualWidth
                         loopGameHeight = virtualHeight
+                        onLoopReady = {
+                            synchronized(surfaceSession.frameLock) {
+                                surfaceSession.latestFrame?.let { frame ->
+                                    WolfNativeJni().loopSetExternalFrame(frame.rgba, frame.width, frame.height)
+                                }
+                            }
+                        }
+                        onLoopError = { error ->
+                            logger.error("runtime.surface_failed", mapOf("error" to error))
+                            surfaceSession.loopJob?.cancel()
+                            loadError = error
+                            ready = false
+                            onReadyChanged(false)
+                        }
                         onLoopInput = input@{ key, cursorX, cursorY, down ->
                             // The loop already converted window coordinates into
                             // game pixels, so no letterbox maths is repeated here.
@@ -582,7 +599,13 @@ class WolfRuntimeBackend(
             latchedWolfKeyTtl.set(0)
             currentWolfKey.set(0)
             openDataSource(stored).use { source ->
-                val (initialPath, initialMap) = initialMapPath(source)
+                val systemMaps = WolfSystemMaps.load(source)
+                val start = systemMaps.start()
+                val initialPath = systemMaps.mapPath(start.mapId)
+                val initialMap = MapFile.parse(source.read(initialPath))
+                if (start.x >= initialMap.width || start.y >= initialMap.height) {
+                    throw WolfFormatException("WOLF starting position is outside the map")
+                }
                 var mapPath = initialPath
                 val commonEvents = HashMap<Int, List<EventCommand>>()
                 val commonEventsByName = HashMap<String, List<EventCommand>>()
@@ -620,11 +643,10 @@ class WolfRuntimeBackend(
                 machineVariables[-1_000_116] = project.screenWidth
                 machineVariables[-1_000_117] = project.screenHeight
                 val machineStrings = HashMap<Int, String>()
-                val startTile = titleMenuStartTile(initialMap)
                 val engine = WolfGameEngine(
                     project, map, tilesets,
-                    initialX = startTile?.first ?: 0,
-                    initialY = startTile?.second ?: 0,
+                    initialX = start.x,
+                    initialY = start.y,
                     readVariable = { key ->
                         interpreter?.variables?.get(key) ?: machineVariables[key] ?: 0
                     },
@@ -657,6 +679,16 @@ class WolfRuntimeBackend(
                         .getOrElse { WolfDatabase.empty() }
                     database = loaded
                     return loaded
+                }
+                fun mapPathForId(mapId: Int): String {
+                    val type = database?.bank(WolfDatabase.Kind.SYSTEM)?.typeAt(0)
+                    if (type != null) {
+                        if (mapId !in type.entries.indices || !type.isStringField(0)) {
+                            throw WolfFormatException("System database has no map ID $mapId")
+                        }
+                        return WolfSystemMaps.normalizeMapPath(type.readString(mapId, 0), mapId)
+                    }
+                    return systemMaps.mapPath(mapId)
                 }
                 fun decodeNumberRef(raw: Int): Int = when (raw) {
                     in 2_000_000..2_999_999 -> raw - 2_000_000
@@ -777,30 +809,26 @@ class WolfRuntimeBackend(
                         // WOLF applies a move-place immediately: the map and
                         // hero change at the teleport point, and the calling
                         // event continues on the new map (fade/inits run after).
-                        val target = resolveMapPath(source, mapId)
-                        val bytes = target?.let { runCatching { source.read(it) }.getOrNull() }
+                        val target = runCatching { mapPathForId(mapId) }
+                            .onFailure { android.util.Log.e("WolfRuntime", "Invalid teleport map ID $mapId", it) }
+                            .getOrNull() ?: return
+                        val bytes = runCatching { source.read(target) }
+                            .onFailure { android.util.Log.e("WolfRuntime", "Cannot read teleport map $target", it) }
+                            .getOrNull() ?: return
                         android.util.Log.i(
                             "WolfRuntime",
-                            "teleport mapId=$mapId pos=$tileX,$tileY path=$target ok=${bytes != null}",
+                            "teleport mapId=$mapId pos=$tileX,$tileY path=$target",
                         )
-                        if (target != null && bytes != null) {
-                            val nextMap = MapFile.parse(bytes)
-                            map = nextMap
-                            mapPath = target
-                            pictures.clear()
-                            WolfSceneLoader.clearCache()
-                            composeGeneration++
-                            composeJob?.cancel()
-                            composeJob = null
-                            forceCompose = true
-                            engine.replaceMap(nextMap, tileX, tileY)
-                        } else {
-                            // Missing destination (common in partial deployments):
-                            // drop overlays so the current map stays playable.
-                            pictures.clear()
-                            forceCompose = true
-                            engine.queueTransfer(mapId, tileX, tileY)
-                        }
+                        val nextMap = MapFile.parse(bytes)
+                        map = nextMap
+                        mapPath = target
+                        pictures.clear()
+                        WolfSceneLoader.clearCache()
+                        composeGeneration++
+                        composeJob?.cancel()
+                        composeJob = null
+                        forceCompose = true
+                        engine.replaceMap(nextMap, tileX, tileY)
                     }
                     override fun onSaveLoad(): Boolean {
                         // From the title Continue path the script opens its
@@ -1144,8 +1172,16 @@ class WolfRuntimeBackend(
                         val bgmPath = resolveMedia(source, "Data/BGM", name)
                         val sePath = resolveMedia(source, "Data/SE", name)
                         when {
-                            bgmPath != null -> audio.playBgm(File(stored.gameRoot, bgmPath))
-                            sePath != null -> audio.playSe(File(stored.gameRoot, sePath))
+                            bgmPath != null -> {
+                                val file = File(stored.gameRoot, bgmPath)
+                                if (file.isFile) audio.playBgm(file)
+                                else audio.playBgm(bgmPath, { source.read(bgmPath) })
+                            }
+                            sePath != null -> {
+                                val file = File(stored.gameRoot, sePath)
+                                if (file.isFile) audio.playSe(file)
+                                else audio.playSe(source.read(sePath))
+                            }
                         }
                     }
 
@@ -1179,15 +1215,8 @@ class WolfRuntimeBackend(
                 fun applyCheat(operation: CheatOperation, session: WolfNativeSession) {
                     when (operation) {
                         is CheatOperation.Teleport -> {
-                            val target = resolveMapPath(source, operation.mapId)
-                            val bytes = target?.let { runCatching { source.read(it) }.getOrNull() }
-                            if (target == null || bytes == null) {
-                                android.util.Log.w(
-                                    "WolfRuntime",
-                                    "cheat teleport: no map for id=${operation.mapId}",
-                                )
-                                return
-                            }
+                            val target = mapPathForId(operation.mapId)
+                            val bytes = source.read(target)
                             val nextMap = MapFile.parse(bytes)
                             map = nextMap
                             mapPath = target
@@ -1267,7 +1296,7 @@ class WolfRuntimeBackend(
                 // map the hero is actually on plus the live variables.
                 onCheatCatalogChanged(
                     CheatCatalog(
-                        mapId = currentMapId(mapPath),
+                        mapId = start.mapId,
                         mapX = engine.position().tileX,
                         mapY = engine.position().tileY,
                         variables = (interpreter?.variables ?: machineVariables).entries
@@ -1371,14 +1400,16 @@ class WolfRuntimeBackend(
                             latchedWolfKey.set(0)
                         }
                         engine.pendingTransfer?.let { (mapId, pos) ->
-                            val target = resolveMapPath(source, mapId)
+                            val target = runCatching { mapPathForId(mapId) }
+                                .onFailure { android.util.Log.e("WolfRuntime", "Invalid pending map ID $mapId", it) }
+                                .getOrNull()
                             if (target == null) {
                                 engine.clearPendingTransfer()
-                                pictures.clear()
-                                forceCompose = true
                                 return@let
                             }
-                            val bytes = runCatching { source.read(target) }.getOrNull()
+                            val bytes = runCatching { source.read(target) }
+                                .onFailure { android.util.Log.e("WolfRuntime", "Cannot read pending map $target", it) }
+                                .getOrNull()
                             if (bytes != null) {
                                 val nextMap = MapFile.parse(bytes)
                                 map = nextMap
@@ -1673,11 +1704,10 @@ class WolfRuntimeBackend(
                                 // Present through the SDL loop that owns the
                                 // surface. `setStaticFrame` fed the old
                                 // GLSurfaceView renderer, which no longer exists.
-                                WolfNativeJni().loopSetExternalFrame(
-                                    frame.rgba,
-                                    frame.width,
-                                    frame.height,
-                                )
+                                synchronized(stored.frameLock) {
+                                    stored.latestFrame = frame
+                                    WolfNativeJni().loopSetExternalFrame(frame.rgba, frame.width, frame.height)
+                                }
                                 if (!composeMapPath.contains("title", ignoreCase = true) &&
                                     composeMapPath != lastAutosavePath
                                 ) {
@@ -1726,40 +1756,6 @@ class WolfRuntimeBackend(
         return job
     }
 
-    /**
-     * Title maps often park the cursor on a dense row of confirm-key options.
-     * Start there so New Game is reachable without a long walk from (0,0).
-     */
-    private fun titleMenuStartTile(map: MapFile): Pair<Int, Int>? {
-        val options = map.events.filter { event ->
-            event.pages.any { it.triggerCondition == 0 && it.commands.isNotEmpty() }
-        }
-        if (options.size < 3) return null
-        val densestRow = options.groupBy { it.y }.maxByOrNull { it.value.size } ?: return null
-        if (densestRow.value.size < 3) return null
-        val leftmost = densestRow.value.minByOrNull { it.x } ?: return null
-        return leftmost.x to leftmost.y
-    }
-
-    /** Resolves a map id to a Data/MapData path across common filename shapes. */
-    private fun resolveMapPath(source: GameDataSource, mapId: Int): String? {
-        val candidates = listOf(
-            "Data/MapData/Map%03d.mps".format(mapId),
-            "Data/MapData/Map%04d.mps".format(mapId),
-            "Data/MapData/Map%d.mps".format(mapId),
-        )
-        candidates.firstOrNull { runCatching { source.has(it) }.getOrDefault(false) }?.let { return it }
-        // Only accept Map<number>.mps — loose digit matching wrongly binds
-        // map id 1 to names like SampleMapA_1.mps.
-        val mapName = Regex("""^Map0*(\d+)\.mps$""", RegexOption.IGNORE_CASE)
-        return source.list("Data/MapData")
-            .filter { it.endsWith(".mps", true) }
-            .firstOrNull { name ->
-                val n = mapName.find(name)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                n == mapId
-            }?.let { "Data/MapData/$it" }
-    }
-
     /** Finds a media file by base name (extension- and case-insensitive). */
     private fun resolveMedia(
         source: GameDataSource,
@@ -1772,91 +1768,6 @@ class WolfRuntimeBackend(
             val entry = it.lowercase()
             entry == lower || entry.substringBeforeLast('.') == base
         }?.let { "$dir/$it" }
-    }
-
-    /**
-     * Picks the first map file whose bytes actually parse. Some deployments
-     * ship special pseudo-maps (000title.mps) or format variants that the
-     * parser rejects; skipping them lets compatible maps still boot.
-     */
-    /** Picks the first map file whose bytes actually parse, returning the parsed map. */
-    private fun initialMapPath(source: GameDataSource): Pair<String, MapFile> {
-        val mapNames = source.list("Data/MapData")
-            .filter { it.endsWith(".mps", true) }
-        // Only the conventional boot alias is forced. "TitleMap.mps" can be a
-        // field-style menu map that is not the real opening script.
-        val candidates = mapNames
-            .filter { it.equals("000title.mps", true) }
-            .sorted()
-            .plus(mapNames.filterNot { it.equals("000title.mps", true) }.sorted())
-        val errors = mutableListOf<String>()
-        var fallback: Pair<String, MapFile>? = null
-        var bestAutorun: Pair<String, MapFile>? = null
-        var bestAutorunCommands = -1
-        for (name in candidates) {
-            val path = "Data/MapData/$name"
-            try {
-                val parsed = MapFile.parse(source.read(path))
-                if (name.equals("000title.mps", true)) {
-                    return path to parsed
-                }
-                // Prefer early non-stub autorun maps. Alphabetical order alone
-                // picks redirect stubs; global max-command picks mid-game maps.
-                val autoPages = parsed.events.flatMap { it.pages }.filter { it.triggerCondition == 1 }
-                if (autoPages.isEmpty()) {
-                    if (fallback == null) fallback = path to parsed
-                    continue
-                }
-                val autoCommands = autoPages.maxOf { it.commands.size }
-                val mapNum = Regex("""^Map0*(\d+)\.mps$""", RegexOption.IGNORE_CASE)
-                    .find(name)?.groupValues?.getOrNull(1)?.toIntOrNull()
-                val callsTitleCe = autoPages.any { page ->
-                    page.commands.any { it.commandType == 300 || it.commandType == 210 }
-                }
-                val stub = autoPages.all { page ->
-                    val meaningful = page.commands.count { it.commandType != 0 && it.commandType != 103 }
-                    meaningful <= 3 && page.commands.any { it.commandType == 300 }
-                }
-                // Map001-style boots are often only "call title CE + erase".
-                if (stub && mapNum == 1 && callsTitleCe) {
-                    return path to parsed
-                }
-                if (stub) {
-                    if (fallback == null) fallback = path to parsed
-                    continue
-                }
-                // Compact "title" maps that only autorun a common-event menu
-                // (few events, moderate script) beat early numbered field maps.
-                // Large multi-event title maps are field menus — skip the boost.
-                val titleScript = name.contains("title", ignoreCase = true) &&
-                    parsed.events.size <= 3 &&
-                    autoCommands in 10..200 &&
-                    callsTitleCe
-                if (titleScript) {
-                    return path to parsed
-                }
-                // Prefer the earliest small-id opening map with real content over
-                // later maps that merely have longer autorun scripts.
-                val earlyOpening = mapNum != null && mapNum in 1..15 && autoCommands >= 10
-                if (earlyOpening) {
-                    val score = 10_000 - mapNum + autoCommands
-                    if (score > bestAutorunCommands) {
-                        bestAutorunCommands = score
-                        bestAutorun = path to parsed
-                    }
-                } else if (bestAutorun == null && autoCommands >= 10) {
-                    bestAutorunCommands = autoCommands
-                    bestAutorun = path to parsed
-                }
-                if (fallback == null) fallback = path to parsed
-            } catch (e: WolfFormatException) {
-                errors += "$name: ${e.message?.take(60)}"
-            }
-        }
-        return bestAutorun ?: fallback ?: throw WolfFormatException(
-            "No parseable map found under Data/MapData (${errors.size} tried)" +
-                if (errors.isNotEmpty()) ": ${errors.first()}" else "",
-        )
     }
 
     private fun ensureNativeSession(
@@ -1952,6 +1863,8 @@ class WolfRuntimeBackend(
         val project: GameDat? = null,
         val logger: RuntimeLogger? = null,
         var nativeHandle: Long = 0L,
+        val frameLock: Any = Any(),
+        var latestFrame: WolfSceneLoader.StaticFrame? = null,
         /** Set while the per-session game loop is running; cancelled on destroy. */
         @Volatile var loopJob: kotlinx.coroutines.Job? = null,
         /** When set, the cleaner callback also destroys the native session. */
@@ -1962,13 +1875,6 @@ class WolfRuntimeBackend(
 
     fun interface WolfNativeBridgeProvider {
         fun get(): WolfNativeBridge?
-    }
-
-    /** Extracts the numeric map id from `Data/MapData/MapNNN.mps`, or 0. */
-    private fun currentMapId(path: String): Int {
-        val name = path.substringAfterLast('/')
-        if (!name.startsWith("Map", ignoreCase = true)) return 0
-        return name.removePrefix("Map").removeSuffix(".mps").toIntOrNull() ?: 0
     }
 
     companion object {
