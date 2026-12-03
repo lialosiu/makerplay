@@ -1,5 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="game_plugins">游戏插件</string>
+    <string name="game_plugins_title">%1$s 的插件</string>
+    <string name="game_plugins_description">更改将在下次启动游戏时生效。同名插件共用开关。禁用必需的插件可能导致游戏无法正常运行。</string>
+    <string name="game_plugins_mixed_states">同名插件的原始状态不同。更改开关将应用于所有同名插件。</string>
+    <string name="game_plugins_loading">正在加载插件…</string>
+    <string name="game_plugins_empty">未找到插件。</string>
+    <string name="game_plugins_error">无法读取插件列表。游戏可能使用了不受支持的插件清单。</string>
     <string name="settings_title">设置</string>
     <string name="navigate_back">返回</string>
     <string name="appearance_section">外观</string>

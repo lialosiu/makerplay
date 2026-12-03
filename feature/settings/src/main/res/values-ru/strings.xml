@@ -1,4 +1,11 @@
 <resources>
+    <string name="game_plugins">Плагины игры</string>
+    <string name="game_plugins_title">Плагины: %1$s</string>
+    <string name="game_plugins_description">Изменения вступят в силу при следующем запуске. Плагины с одинаковым именем используют общий переключатель. Отключение необходимых плагинов может нарушить работу игры.</string>
+    <string name="game_plugins_mixed_states">Исходные состояния одноимённых плагинов различаются. Изменение переключателя применится ко всем ним.</string>
+    <string name="game_plugins_loading">Загрузка плагинов…</string>
+    <string name="game_plugins_empty">Плагины не найдены.</string>
+    <string name="game_plugins_error">Не удалось прочитать список плагинов. Возможно, формат списка не поддерживается.</string>
     <string name="settings_title">Настройки</string>
     <string name="navigate_back">Назад</string>
     <string name="appearance_section">Оформление</string>

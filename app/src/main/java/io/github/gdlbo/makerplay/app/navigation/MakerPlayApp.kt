@@ -56,11 +56,13 @@ import io.github.gdlbo.makerplay.feature.library.R
 import io.github.gdlbo.makerplay.feature.player.controller.ui.DefaultControllerLayoutScreen
 import io.github.gdlbo.makerplay.feature.player.runtime.RuntimeHostScreen
 import io.github.gdlbo.makerplay.feature.settings.GameSettingsScreen
+import io.github.gdlbo.makerplay.feature.settings.GamePluginsScreen
 import io.github.gdlbo.makerplay.feature.settings.R.string
 import io.github.gdlbo.makerplay.feature.settings.SettingsScreen
 import io.github.gdlbo.makerplay.runtime.api.LaunchRequest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 
 @Composable
 fun MakerPlayApp(graph: AppGraph) {
@@ -340,6 +342,8 @@ fun MakerPlayApp(graph: AppGraph) {
                         useCommonSettings = useCommonSettings,
                         commonSettings = runtimeSettings,
                         customSettings = customSettings,
+                        showPlugins = game != null && game.engine != GameEngine.WOLF,
+                        onManagePlugins = { navController.navigate("game-plugins/$gameId") },
                         gameFolderPath = folderPath,
                         onUseCommonSettingsChange = { useCommon ->
                             useCommonSettings = useCommon
@@ -381,6 +385,39 @@ fun MakerPlayApp(graph: AppGraph) {
                                     Toast.LENGTH_SHORT,
                                 ).show()
                             }
+                        },
+                        onBack = navController::popBackStack,
+                    )
+                }
+                composable("game-plugins/{gameId}") { entry ->
+                    val gameId = requireNotNull(entry.arguments?.getString("gameId"))
+                    val game = games.firstOrNull { it.id == gameId }
+                    var plugins by remember(gameId) {
+                        mutableStateOf<List<io.github.gdlbo.makerplay.runtime.api.GamePlugin>?>(null)
+                    }
+                    var pluginLoadFailed by remember(gameId) { mutableStateOf(false) }
+                    var pluginOverrides by remember(gameId) { mutableStateOf(graph.gamePluginOverrides(gameId)) }
+                    LaunchedEffect(gameId) {
+                        try {
+                            plugins = withContext(Dispatchers.IO) { graph.gamePlugins(gameId) }
+                        } catch (error: Exception) {
+                            if (error is kotlinx.coroutines.CancellationException) throw error
+                            android.util.Log.e("MakerPlay", "Unable to load game plugins for $gameId", error)
+                            pluginLoadFailed = true
+                        }
+                    }
+                    GamePluginsScreen(
+                        gameTitle = game?.title ?: gameId,
+                        plugins = plugins,
+                        pluginLoadFailed = pluginLoadFailed,
+                        pluginOverrides = pluginOverrides,
+                        onPluginChange = { plugin, enabled ->
+                            pluginOverrides = if (!plugin.originalStatesDiffer && enabled == plugin.enabled) {
+                                pluginOverrides - plugin.name
+                            } else {
+                                pluginOverrides + (plugin.name to enabled)
+                            }
+                            graph.setGamePluginOverrides(gameId, pluginOverrides)
                         },
                         onBack = navController::popBackStack,
                     )
@@ -442,6 +479,7 @@ fun MakerPlayApp(graph: AppGraph) {
                         request = LaunchRequest(
                             gameId,
                             settings = effectiveSettings,
+                            pluginOverrides = graph.gamePluginOverrides(gameId),
                         ),
                         layoutFile = graph.controllerLayoutFile(gameId),
                         defaultLayoutFile = graph.defaultControllerLayoutFile(),

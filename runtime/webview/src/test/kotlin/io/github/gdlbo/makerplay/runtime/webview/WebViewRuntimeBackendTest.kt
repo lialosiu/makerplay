@@ -26,6 +26,50 @@ import kotlin.coroutines.startCoroutine
 
 class WebViewRuntimeBackendTest {
     @Test
+    fun duplicatePluginEntriesRemainOrderedAndRunWithSharedOverride() {
+        val manifest = """var ${'$'}plugins = [{"name":"One","status":true,"description":"first"},{"name":"Two","status":true},{"name":"One","status":false,"description":"second"}];"""
+        val root = fixtureRoot(RpgMakerFixtureGenerator.mz() + ("js/plugins.js" to manifest.toByteArray()))
+        try {
+            val backend = WebViewRuntimeBackend(NoOpLogger, gameDirectory = { root })
+            val plugins = backend.gamePlugins("game-1")
+            assertEquals(listOf("One", "Two", "One"), plugins.map { it.name })
+            assertEquals(listOf("first", "", "second"), plugins.map { it.description })
+            val custom = runSuspend { backend.prepare(LaunchRequest("game-1", pluginOverrides = mapOf("One" to false))) }
+            assertEquals(listOf("Two"), custom.runtimeProfile.fingerprint.plugins)
+            assertEquals(manifest, File(root, "js/plugins.js").readText())
+            runSuspend { backend.destroySession(custom.sessionId) }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun pluginOverridesAreAppliedPerSessionAndVisibleToInspection() {
+        val manifest = """var ${'$'}plugins = [{"name":"One","status":true},{"name":"Two","status":false}];"""
+        val root = fixtureRoot(RpgMakerFixtureGenerator.mz() + mapOf(
+            "js/plugins.js" to manifest.toByteArray(),
+            "js/plugins/Two.js" to "require('child_process');".toByteArray(),
+        ))
+        try {
+            val backend = WebViewRuntimeBackend(NoOpLogger, gameDirectory = { root })
+            assertEquals(listOf(true, false), backend.gamePlugins("game-1").map { it.enabled })
+            val custom = runSuspend {
+                backend.prepare(LaunchRequest("game-1", pluginOverrides = mapOf("One" to false, "Two" to true)))
+            }
+            val normal = runSuspend { backend.prepare(LaunchRequest("game-2")) }
+            assertEquals(listOf("Two"), custom.runtimeProfile.fingerprint.plugins)
+            assertEquals(io.github.gdlbo.makerplay.runtime.api.RequirementStatus.REQUIRED,
+                custom.runtimeProfile.fingerprint.unsupportedProcessApis)
+            assertEquals(listOf("One"), normal.runtimeProfile.fingerprint.plugins)
+            assertEquals(manifest, File(root, "js/plugins.js").readText())
+            runSuspend { backend.destroySession(custom.sessionId) }
+            runSuspend { backend.destroySession(normal.sessionId) }
+        } finally {
+            root.deleteRecursively()
+        }
+    }
+
+    @Test
     fun smokeSessionUsesControlledAssetOrigin() {
         val backend = WebViewRuntimeBackend(NoOpLogger)
         val settings = RuntimeSettings(scaleMode = RuntimeScaleMode.STRETCH, fpsLimit = 30)

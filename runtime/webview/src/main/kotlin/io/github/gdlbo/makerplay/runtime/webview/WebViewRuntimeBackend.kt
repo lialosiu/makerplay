@@ -45,6 +45,14 @@ class WebViewRuntimeBackend(
         capability = RuntimeBackendCapability.AVAILABLE,
     )
 
+    fun gamePlugins(gameId: String): List<io.github.gdlbo.makerplay.runtime.api.GamePlugin> {
+        val importedRoot = gameDirectory(gameId)
+            ?: throw IllegalArgumentException("The imported game is unavailable.")
+        val root = File(importedRoot, "www").takeIf { File(it, "index.html").isFile } ?: importedRoot
+        val fileSystem = RpgMakerGameMount.open(root, gameIndexDirectory?.invoke(gameId) ?: root)
+        return PluginManifest.read(fileSystem)?.plugins.orEmpty()
+    }
+
     override suspend fun prepare(request: LaunchRequest): PreparedSession {
         if (request.smokeTest) {
             logger.info(
@@ -98,8 +106,12 @@ class WebViewRuntimeBackend(
                     entryScanner = rpgmNative.entryScannerOrNull(root),
                 )
             val mountMs = (System.nanoTime() - mountStartedAt) / 1_000_000L
+            val pluginManifest = if (request.pluginOverrides.isEmpty()) null else {
+                requireNotNull(PluginManifest.read(fileSystem)) { "Plugin manifest is unavailable." }
+                    .rewrite(request.pluginOverrides)
+            }
             val inspectStartedAt = System.nanoTime()
-            val fingerprint = deploymentInspector.inspect(fileSystem).copy(
+            val fingerprint = deploymentInspector.inspect(fileSystem, pluginManifest?.toString(Charsets.UTF_8)).copy(
                 deploymentLayout = if (root != importedRoot) io.github.gdlbo.makerplay.runtime.api.DeploymentLayout.WWW
                 else io.github.gdlbo.makerplay.runtime.api.DeploymentLayout.ROOT,
             )
@@ -211,6 +223,7 @@ class WebViewRuntimeBackend(
                 overlayAsset = nodeProtocol?.let { protocol -> protocol::overlayAsset },
                 overlayMetadata = nodeProtocol?.let { protocol -> protocol::overlayMetadata },
                 prefetchLookup = stagedPrefetch::get,
+                pluginManifest = pluginManifest,
             )
             val commonJs = nodeProtocol?.let {
                 CommonJsRuntimeConfiguration(

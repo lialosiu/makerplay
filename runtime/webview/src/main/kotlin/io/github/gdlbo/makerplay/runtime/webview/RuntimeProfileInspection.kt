@@ -31,12 +31,12 @@ import java.util.concurrent.TimeUnit
 internal class DeploymentInspector(
     private val json: Json = Json { ignoreUnknownKeys = true },
 ) {
-    suspend fun inspect(fileSystem: GameFileSystem): EngineFingerprint =
+    suspend fun inspect(fileSystem: GameFileSystem, pluginManifestOverride: String? = null): EngineFingerprint =
         withTimeout(INSPECTION_TIMEOUT_MILLIS) {
-            withContext(INSPECTION_DISPATCHER) { inspectBlocking(fileSystem) }
+            withContext(INSPECTION_DISPATCHER) { inspectBlocking(fileSystem, pluginManifestOverride) }
         }
 
-    private suspend fun inspectBlocking(fileSystem: GameFileSystem): EngineFingerprint {
+    private suspend fun inspectBlocking(fileSystem: GameFileSystem, pluginManifestOverride: String?): EngineFingerprint {
         val root = probe(fileSystem, "index.html")
         val www = probe(fileSystem, "www/index.html")
         val prefix = when {
@@ -57,7 +57,11 @@ internal class DeploymentInspector(
             else -> FingerprintEngine.UNKNOWN
         }
         val core = mzCore.text ?: mvCore.text
-        val pluginManifest = read(fileSystem, "${prefix}js/plugins.js")
+        val pluginManifest = if (pluginManifestOverride != null) {
+            ReadResult(found = true, text = pluginManifestOverride.takeIf { it.toByteArray(Charsets.UTF_8).size <= MAX_METADATA_BYTES })
+        } else {
+            read(fileSystem, "${prefix}js/plugins.js")
+        }
         val plugins = parsePlugins(pluginManifest.text)
         val pluginManifestUnknown = pluginManifest.found && !isReliablePluginManifest(pluginManifest.text)
         val pluginSources = plugins.take(MAX_PLUGIN_FILES).mapNotNull { name ->

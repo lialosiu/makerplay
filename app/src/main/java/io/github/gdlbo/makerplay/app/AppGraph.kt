@@ -29,6 +29,7 @@ import io.github.gdlbo.makerplay.runtime.wolf.WolfRuntimeBackend
 import io.github.gdlbo.makerplay.runtime.webview.WebViewRuntimeBackend
 import java.io.File
 import java.nio.file.Files
+import org.json.JSONObject
 
 class AppGraph(context: Context) {
     private val appContext = context.applicationContext
@@ -58,7 +59,7 @@ class AppGraph(context: Context) {
             PersistentRuntimeLogger(gameRoot, AndroidRuntimeLogger("MakerPlay"))
         },
     )
-    private val webViewRuntimeBackend: GameRuntimeBackend = WebViewRuntimeBackend(
+    private val webViewRuntimeBackend = WebViewRuntimeBackend(
         logger = logger,
         gameDirectory = ::resolveGameDirectory,
         commonJsDataDirectory = ::commonJsDataDirectory,
@@ -113,6 +114,22 @@ class AppGraph(context: Context) {
             preferences.edit { putBoolean(prefix + USE_COMMON_SETTINGS, true) }
         } else {
             writeRuntimeSettings(value, prefix, useCommonSettings = false)
+        }
+    }
+
+    fun gamePlugins(gameId: String) = webViewRuntimeBackend.gamePlugins(gameId)
+
+    fun gamePluginOverrides(gameId: String): Map<String, Boolean> {
+        val stored = preferences.getString(gameSettingsPrefix(gameId) + PLUGIN_OVERRIDES, null)
+            ?: return emptyMap()
+        val json = JSONObject(stored)
+        return json.keys().asSequence().associateWith { json.getBoolean(it) }
+    }
+
+    fun setGamePluginOverrides(gameId: String, overrides: Map<String, Boolean>) {
+        preferences.edit {
+            if (overrides.isEmpty()) remove(gameSettingsPrefix(gameId) + PLUGIN_OVERRIDES)
+            else putString(gameSettingsPrefix(gameId) + PLUGIN_OVERRIDES, JSONObject(overrides).toString())
         }
     }
 
@@ -256,6 +273,7 @@ class AppGraph(context: Context) {
         val prefix = gameSettingsPrefix(gameId)
         preferences.edit {
             remove(prefix + USE_COMMON_SETTINGS)
+            remove(prefix + PLUGIN_OVERRIDES)
             RUNTIME_SETTING_KEYS.forEach { remove(prefix + it) }
         }
     }
@@ -309,6 +327,7 @@ class AppGraph(context: Context) {
         const val MODULE_CHEATS = "runtime_module_cheats"
         const val MODULE_DIAGNOSTICS = "runtime_module_diagnostics"
         const val USE_COMMON_SETTINGS = "use_common_settings"
+        const val PLUGIN_OVERRIDES = "plugin_overrides"
         const val FPS_AUTO = -1
         val RUNTIME_SETTING_KEYS = listOf(
             ORIENTATION,

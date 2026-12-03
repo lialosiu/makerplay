@@ -57,6 +57,7 @@ import io.github.gdlbo.makerplay.runtime.api.RuntimeEngineMode
 import io.github.gdlbo.makerplay.runtime.api.RuntimeOrientation
 import io.github.gdlbo.makerplay.runtime.api.RuntimeScaleMode
 import io.github.gdlbo.makerplay.runtime.api.RuntimeSettings
+import io.github.gdlbo.makerplay.runtime.api.GamePlugin
 import io.github.gdlbo.makerplay.runtime.api.SUPPORTED_FPS_LIMITS
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -280,6 +281,8 @@ fun GameSettingsScreen(
     useCommonSettings: Boolean,
     commonSettings: RuntimeSettings,
     customSettings: RuntimeSettings,
+    showPlugins: Boolean = false,
+    onManagePlugins: () -> Unit = {},
     gameFolderPath: String? = null,
     onUseCommonSettingsChange: (Boolean) -> Unit,
     onCustomSettingsChange: (RuntimeSettings) -> Unit,
@@ -356,6 +359,16 @@ fun GameSettingsScreen(
                         }
                     }
                 }
+                if (showPlugins) {
+                    SettingsCard {
+                        ListItem(
+                            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                            modifier = Modifier.fillMaxWidth().clickable(onClick = onManagePlugins),
+                            headlineContent = { Text(stringResource(R.string.game_plugins)) },
+                            trailingContent = { SettingsChevron() },
+                        )
+                    }
+                }
                 SettingsCard {
                     ToggleSetting(
                         title = stringResource(R.string.use_common_settings),
@@ -387,6 +400,90 @@ fun GameSettingsScreen(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun GamePluginsScreen(
+    gameTitle: String,
+    plugins: List<GamePlugin>?,
+    pluginLoadFailed: Boolean,
+    pluginOverrides: Map<String, Boolean>,
+    onPluginChange: (GamePlugin, Boolean) -> Unit,
+    onBack: () -> Unit,
+) {
+    BackHandler(onBack = onBack)
+    Scaffold(
+        contentWindowInsets = WindowInsets(0.dp),
+        topBar = {
+            TopAppBar(
+                title = { Text(stringResource(R.string.game_plugins_title, gameTitle)) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(
+                            Icons.AutoMirrored.Filled.ArrowBack,
+                            contentDescription = stringResource(R.string.navigate_back),
+                        )
+                    }
+                },
+            )
+        },
+    ) { contentPadding ->
+        Box(
+            modifier = Modifier.fillMaxSize().padding(contentPadding),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxHeight()
+                    .widthIn(max = 680.dp)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .navigationBarsPadding()
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Text(
+                    stringResource(R.string.game_plugins_description),
+                    modifier = Modifier.padding(horizontal = 12.dp),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                SettingsCard {
+                    when {
+                        pluginLoadFailed -> Text(
+                            stringResource(R.string.game_plugins_error),
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        plugins == null -> Text(
+                            stringResource(R.string.game_plugins_loading),
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        plugins.isEmpty() -> Text(
+                            stringResource(R.string.game_plugins_empty),
+                            modifier = Modifier.padding(16.dp),
+                        )
+                        else -> plugins.forEach { plugin ->
+                            val mixedStates = plugin.originalStatesDiffer && plugin.name !in pluginOverrides
+                            ToggleSetting(
+                                title = plugin.name,
+                                description = if (mixedStates) {
+                                    listOf(
+                                        plugin.description,
+                                        stringResource(R.string.game_plugins_mixed_states),
+                                    ).filter { it.isNotBlank() }.joinToString("\n")
+                                } else {
+                                    plugin.description
+                                },
+                                checked = pluginOverrides[plugin.name] ?: plugin.enabled,
+                                onCheckedChange = { onPluginChange(plugin, it) },
+                            )
+                        }
+                    }
                 }
             }
         }

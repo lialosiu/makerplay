@@ -32,6 +32,7 @@ class GameOriginResponder(
     private val overlayAsset: ((String) -> OverlayAsset)? = null,
     private val prefetchLookup: ((String) -> ByteArray?)? = null,
     private val overlayMetadata: ((String) -> OverlayAsset)? = null,
+    private val pluginManifest: ByteArray? = null,
 ) {
     init {
         require(HOST.matches(host)) { "Invalid runtime origin host" }
@@ -49,6 +50,9 @@ class GameOriginResponder(
             ParsedRange.None -> null
             ParsedRange.Invalid -> return unsatisfied(path)
             is ParsedRange.Valid -> parsed.range
+        }
+        if (pluginManifest != null && path.equals("js/plugins.js", ignoreCase = true)) {
+            return foundOverlay(method, path, requestedRange, pluginManifest, pluginManifest.size.toLong(), 0)
         }
         val overlay = if (method == "HEAD" && overlayMetadata != null) {
             overlayMetadata.invoke(path)

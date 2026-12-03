@@ -32,6 +32,27 @@ class GameOriginResponderTest {
     }
 
     @Test
+    fun servesPluginOverridesWithoutChangingTheGameFile() {
+        val original = """var ${'$'}plugins = [{"name":"Example","status":true}];"""
+        write("js/plugins.js", original)
+        val rewritten = PluginManifest.parse(original).rewrite(mapOf("Example" to false))
+        responder = GameOriginResponder(
+            HOST, SESSION, GameFileSystem(GameFileIndex.build(root)), pluginManifest = rewritten,
+        )
+        val get = request("GET", "js/plugins.js")
+        val served = get.body.bufferedReader().use { it.readText() }
+        assertFalse(PluginManifest.parse(served).plugins.single().enabled)
+        assertEquals(rewritten.size.toString(), get.headers["Content-Length"])
+        val head = request("HEAD", "js/plugins.js")
+        assertEquals(rewritten.size.toString(), head.headers["Content-Length"])
+        assertEquals(-1, head.body.read())
+        val range = request("GET", "js/plugins.js", mapOf("Range" to "bytes=0-4"))
+        assertEquals(206, range.statusCode)
+        assertEquals(served.take(5), range.body.bufferedReader().use { it.readText() })
+        assertEquals(original, File(root, "js/plugins.js").readText())
+    }
+
+    @Test
     fun overlayHeadUsesMetadataWithoutLoadingPayload() {
         responder = GameOriginResponder(
             HOST, SESSION, GameFileSystem(GameFileIndex.build(root)),

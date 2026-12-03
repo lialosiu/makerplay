@@ -110,6 +110,14 @@ data class LaunchRequest(
     val gameId: String,
     val smokeTest: Boolean = false,
     val settings: RuntimeSettings = RuntimeSettings(),
+    val pluginOverrides: Map<String, Boolean> = emptyMap(),
+)
+
+data class GamePlugin(
+    val name: String,
+    val enabled: Boolean,
+    val description: String,
+    val originalStatesDiffer: Boolean = false,
 )
 
 data class PreparedSession(
