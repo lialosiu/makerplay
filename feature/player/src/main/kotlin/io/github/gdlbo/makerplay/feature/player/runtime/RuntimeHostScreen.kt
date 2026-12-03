@@ -312,7 +312,7 @@ fun RuntimeHostScreen(
     var overlayPositionOnScreen by remember { mutableStateOf(IntOffset.Zero) }
     val density = LocalDensity.current
     LaunchedEffect(gameReady, session?.sessionId) {
-        if (gameReady && session != null) {
+        if (gameReady && session != null && backend.descriptor.id != WEBVIEW_BACKEND_ID) {
             runCatching { focusRequester.requestFocus() }
         }
     }
@@ -337,6 +337,12 @@ fun RuntimeHostScreen(
                 keyCapture = null
                 capture?.invoke(keyCode)
                 return@onKeyEvent true
+            }
+            if (
+                !request.settings.physicalGamepadMappingEnabled &&
+                PhysicalInputNormalizer.isGamepadKey(event.nativeKeyEvent.source, keyCode)
+            ) {
+                return@onKeyEvent false
             }
             if (editControls) return@onKeyEvent true
             val action = PhysicalInputNormalizer.keyMap[keyCode]
@@ -573,7 +579,10 @@ fun RuntimeHostScreen(
                                 selectedId = selectedControlId,
                                 onProfileChanged = { layouts = layouts.updateActive(it) },
                                 onSelected = { selectedControlId = it },
-                                onKeyCapture = { keyCapture = it },
+                                onKeyCapture = {
+                                    keyCapture = it
+                                    if (it != null) focusRequester.requestFocus()
+                                },
                                 onResetProfile = {
                                     scope.launch {
                                         val inherited = withContext(Dispatchers.IO) {

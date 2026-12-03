@@ -8,6 +8,21 @@ import org.junit.Test
 
 class PhysicalInputNormalizerTest {
     @Test
+    fun `gamepad keys are identified by event source or dedicated button code`() {
+        for (source in listOf(0x00000401, 0x01000010, 0x00000201, 0x01000511)) {
+            for (keyCode in listOf(19, 21, 66, 111)) {
+                assertTrue(PhysicalInputNormalizer.isGamepadKey(source, keyCode))
+            }
+        }
+        for (keyCode in (96..110) + (188..203)) {
+            assertTrue(PhysicalInputNormalizer.isGamepadKey(0, keyCode))
+        }
+        for (keyCode in listOf(19, 21, 29, 66, 111, 187, 204)) {
+            assertFalse(PhysicalInputNormalizer.isGamepadKey(0x00000101, keyCode))
+        }
+    }
+
+    @Test
     fun `keyboard and gamepad aliases map to independent logical actions`() {
         val input = PhysicalInputNormalizer()
         assertTrue(input.onKey(PhysicalKeyEvent("keyboard", 21, PhysicalKeyAction.DOWN)))

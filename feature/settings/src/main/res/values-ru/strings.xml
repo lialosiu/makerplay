@@ -39,6 +39,8 @@
     <string name="pause_on_background">Останавливать игру при сворачивании</string>
     <string name="pause_on_background_description">Игра не будет продолжаться, пока приложение находится в фоне</string>
     <string name="game_vibration">Разрешить вибрацию</string>
+    <string name="physical_gamepad_mapping">Переназначение физического геймпада</string>
+    <string name="physical_gamepad_mapping_description">Отключите дополнительное назначение кнопок и стиков, если игра уже поддерживает геймпад. Экранные кнопки и клавиатура не затрагиваются. Применяется при следующем запуске</string>
     <string name="game_vibration_description">Игра сможет использовать вибрацию телефона</string>
     <string name="compatibility_section">Совместимость</string>
     <string name="engine_mode">Версия RPG Maker</string>

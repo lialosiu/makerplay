@@ -7,6 +7,7 @@ import io.github.gdlbo.makerplay.input.PhysicalKeyEvent
 
 internal class RuntimePhysicalInputCapture(
     private val normalizer: PhysicalInputNormalizer = PhysicalInputNormalizer(),
+    private val gamepadMappingEnabled: Boolean = true,
     private var onChanged: (LogicalInputSnapshot) -> Unit,
 ) {
     fun setOnChanged(listener: (LogicalInputSnapshot) -> Unit) {
@@ -18,7 +19,9 @@ internal class RuntimePhysicalInputCapture(
         keyCode: Int,
         action: PhysicalKeyAction,
         repeatCount: Int,
+        source: Int = 0,
     ): Boolean {
+        if (!gamepadMappingEnabled && PhysicalInputNormalizer.isGamepadKey(source, keyCode)) return false
         val previous = normalizer.snapshot()
         val handled = normalizer.onKey(
             PhysicalKeyEvent(
@@ -39,6 +42,7 @@ internal class RuntimePhysicalInputCapture(
         hatX: Float = 0f,
         hatY: Float = 0f,
     ): Boolean {
+        if (!gamepadMappingEnabled) return false
         val previous = normalizer.snapshot()
         val handledX = normalizer.onAxis(sourceId, AXIS_X, x)
         val handledY = normalizer.onAxis(sourceId, AXIS_Y, y)

@@ -33,6 +33,8 @@
     <string name="pause_on_background">Pause when minimized</string>
     <string name="pause_on_background_description">Stops the game from continuing while the app is in the background</string>
     <string name="game_vibration">Allow vibration</string>
+    <string name="physical_gamepad_mapping">Physical gamepad mapping</string>
+    <string name="physical_gamepad_mapping_description">Turn off extra button and stick mapping for games with native gamepad support. Touch controls and keyboards are unaffected. Applies on next launch</string>
     <string name="game_vibration_description">Lets the game use your phone\'s vibration</string>
     <string name="compatibility_section">Compatibility</string>
     <string name="engine_mode">RPG Maker version</string>

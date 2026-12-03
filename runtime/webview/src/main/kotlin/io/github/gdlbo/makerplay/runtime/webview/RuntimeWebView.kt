@@ -132,7 +132,10 @@ fun RuntimeWebView(
                 val assetLoader = WebViewAssetLoader.Builder()
                     .addPathHandler("/assets/", WebViewAssetLoader.AssetsPathHandler(context))
                     .build()
-                RuntimeInputWebView(context).apply {
+                RuntimeInputWebView(
+                    context,
+                    gamepadMappingEnabled = profileSettings.physicalGamepadMappingEnabled,
+                ).apply {
                     isFocusable = true
                     isFocusableInTouchMode = true
                     setBackgroundColor(Color.BLACK)
@@ -445,14 +448,13 @@ fun RuntimeWebView(
                         },
                     )
                     loadUrl(startUrl)
-                    post { requestFocus() }
                 }
             },
             update = { webView ->
                 // Keep the view enabled. WebView.isEnabled=false during IME/editor
                 // requests deadlocks Chromium's InputConnection ("editor request").
                 webView.isEnabled = true
-                if (!inputEnabled) webView.clearFocus()
+                webView.setRuntimeInputEnabled(inputEnabled)
                 inputMixers[webView]?.let {
                     it.setUiEnabled(inputEnabled)
                     it.setVirtual(latestVirtualInput.value)
@@ -478,6 +480,7 @@ fun RuntimeWebView(
                 }
             },
             onRelease = { webView ->
+                webView.releaseRuntimeInputFocus()
                 lifecycleObservers.remove(webView)?.let(lifecycleOwner.lifecycle::removeObserver)
                 runTeardownStage("lifecycle") {
                     lifecycleControllers.remove(webView)?.onRelease()

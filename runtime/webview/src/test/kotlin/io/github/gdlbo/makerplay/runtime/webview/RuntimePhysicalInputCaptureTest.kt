@@ -11,6 +11,48 @@ import org.junit.Test
 
 class RuntimePhysicalInputCaptureTest {
     @Test
+    fun `disabled gamepad mapping ignores buttons dpad and axes but preserves keyboard input`() {
+        val snapshots = mutableListOf<LogicalInputSnapshot>()
+        val capture = RuntimePhysicalInputCapture(
+            gamepadMappingEnabled = false,
+            onChanged = snapshots::add,
+        )
+
+        assertTrue(capture.onKey("keyboard", 21, PhysicalKeyAction.DOWN, 0, source = 0x00000101))
+        val keyboardSnapshot = snapshots.single()
+        for (action in PhysicalKeyAction.entries) {
+            assertFalse(capture.onKey("pad", 96, action, 0))
+            assertFalse(capture.onKey("pad", 21, action, 0, source = 0x00000401))
+            assertFalse(capture.onKey("pad", 66, action, 0, source = 0x01000010))
+            assertFalse(capture.onKey("pad", 19, action, 0, source = 0x00000201))
+        }
+        assertFalse(capture.onAxes("pad", x = 1f, y = -1f, hatX = -1f, hatY = 1f))
+        assertFalse(capture.onAxes("pad", x = 0f, y = 0f))
+        assertEquals(listOf(keyboardSnapshot), snapshots)
+        assertEquals(setOf(GameAction.LEFT), keyboardSnapshot.pressedActions)
+        assertEquals(setOf(21), keyboardSnapshot.pressedKeyCodes)
+
+        assertTrue(capture.onKey("keyboard", 21, PhysicalKeyAction.UP, 0, source = 0x00000101))
+        assertTrue(snapshots.last().pressedActions.isEmpty())
+        assertTrue(snapshots.last().pressedKeyCodes.isEmpty())
+    }
+
+    @Test
+    fun `gamepad mapping remains enabled by default`() {
+        val snapshots = mutableListOf<LogicalInputSnapshot>()
+        val capture = RuntimePhysicalInputCapture(onChanged = snapshots::add)
+
+        assertTrue(capture.onKey("pad", 96, PhysicalKeyAction.DOWN, 0, source = 0x00000401))
+        assertTrue(capture.onAxes("pad", x = 1f, y = 0f))
+        assertEquals(setOf(GameAction.OK, GameAction.RIGHT), snapshots.last().pressedActions)
+
+        capture.onKey("pad", 96, PhysicalKeyAction.UP, 0, source = 0x00000401)
+        capture.onAxes("pad", x = 0f, y = 0f)
+        assertTrue(snapshots.last().pressedActions.isEmpty())
+        assertTrue(snapshots.last().pressedKeyCodes.isEmpty())
+    }
+
+    @Test
     fun `supported events publish merged snapshots and clear releases them`() {
         val snapshots = mutableListOf<LogicalInputSnapshot>()
         val capture = RuntimePhysicalInputCapture(onChanged = snapshots::add)

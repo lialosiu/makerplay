@@ -80,6 +80,7 @@ data class RuntimeSettings(
     val immersiveMode: Boolean = true,
     val pauseOnBackground: Boolean = true,
     val vibrationEnabled: Boolean = true,
+    val physicalGamepadMappingEnabled: Boolean = true,
     val engineMode: RuntimeEngineMode = RuntimeEngineMode.AUTO,
     val webGlEnabled: Boolean = true,
     val legacyCompatibility: Boolean = true,

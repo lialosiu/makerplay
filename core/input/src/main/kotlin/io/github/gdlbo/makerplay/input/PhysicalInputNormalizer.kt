@@ -148,6 +148,13 @@ class PhysicalInputNormalizer(
         const val DEFAULT_PRESS_THRESHOLD = 0.5f
         const val DEFAULT_RELEASE_THRESHOLD = 0.35f
 
+        /** Android event sources and button ranges, independent of the Android SDK. */
+        fun isGamepadKey(source: Int, keyCode: Int): Boolean =
+            source and 0x00000401 == 0x00000401 || // SOURCE_GAMEPAD
+                source and 0x01000010 == 0x01000010 || // SOURCE_JOYSTICK
+                source and 0x00000201 == 0x00000201 || // SOURCE_DPAD
+                keyCode in 96..110 || keyCode in 188..203
+
         // Android KeyEvent constants, kept here to keep core:input platform-neutral.
         val keyMap = mapOf(
             19 to GameAction.UP,

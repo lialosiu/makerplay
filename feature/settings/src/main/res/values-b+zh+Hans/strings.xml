@@ -40,6 +40,8 @@
     <string name="pause_on_background">切到后台时暂停</string>
     <string name="pause_on_background_description">防止应用处于后台时游戏继续运行</string>
     <string name="game_vibration">允许振动</string>
+    <string name="physical_gamepad_mapping">实体手柄映射</string>
+    <string name="physical_gamepad_mapping_description">游戏原生支持手柄时，可关闭额外的按键和摇杆映射，避免键位冲突。不影响触屏按键和键盘，下次启动游戏时生效</string>
     <string name="game_vibration_description">允许游戏使用手机振动</string>
     <string name="compatibility_section">兼容性</string>
     <string name="engine_mode">RPG Maker 版本</string>

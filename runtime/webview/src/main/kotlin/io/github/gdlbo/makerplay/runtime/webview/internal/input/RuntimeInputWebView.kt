@@ -1,6 +1,7 @@
 package io.github.gdlbo.makerplay.runtime.webview.internal.input
 
 import android.content.Context
+import android.util.Log
 import android.view.InputDevice
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -11,8 +12,30 @@ import io.github.gdlbo.makerplay.input.PhysicalKeyAction
 internal class RuntimeInputWebView(
     context: Context,
     onPhysicalInputChanged: (LogicalInputSnapshot) -> Unit = {},
+    gamepadMappingEnabled: Boolean = true,
 ) : WebView(context) {
-    private val physicalInput = RuntimePhysicalInputCapture(onChanged = onPhysicalInputChanged)
+    private val physicalInput = RuntimePhysicalInputCapture(
+        gamepadMappingEnabled = gamepadMappingEnabled,
+        onChanged = onPhysicalInputChanged,
+    )
+    private val inputFocus = RuntimeInputFocus(
+        post = { post(it) },
+        remove = { removeCallbacks(it) },
+        requestFocus = {
+            if (isAttachedToWindow && !requestFocus()) {
+                Log.w("MakerPlay", "runtime.input.focus_request_failed")
+            }
+        },
+        clearFocus = { clearFocus() },
+    )
+
+    fun setRuntimeInputEnabled(enabled: Boolean) {
+        inputFocus.update(enabled)
+    }
+
+    fun releaseRuntimeInputFocus() {
+        inputFocus.dispose()
+    }
 
     override fun dispatchKeyEvent(event: KeyEvent): Boolean {
         if (!isEnabled) return true
@@ -22,6 +45,7 @@ internal class RuntimeInputWebView(
                 keyCode = event.keyCode,
                 action = PhysicalKeyAction.DOWN,
                 repeatCount = event.repeatCount,
+                source = event.source,
             )
 
             KeyEvent.ACTION_UP -> physicalInput.onKey(
@@ -29,6 +53,7 @@ internal class RuntimeInputWebView(
                 keyCode = event.keyCode,
                 action = PhysicalKeyAction.UP,
                 repeatCount = event.repeatCount,
+                source = event.source,
             )
         }
         // Observation must not replace WebView's DOM keyboard delivery.

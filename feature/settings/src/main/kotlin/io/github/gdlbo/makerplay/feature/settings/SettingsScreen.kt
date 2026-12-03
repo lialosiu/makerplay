@@ -561,9 +561,9 @@ private fun ColumnScope.RuntimeSettingsOptions(
         )
     }
 
-    if (!isWolfGame) {
-        SettingsSection(stringResource(R.string.compatibility_section))
-        SettingsCard {
+    SettingsSection(stringResource(R.string.compatibility_section))
+    SettingsCard {
+        if (!isWolfGame) {
             ChoiceSetting(
                 title = stringResource(R.string.engine_mode),
                 values = RuntimeEngineMode.entries,
@@ -612,13 +612,21 @@ private fun ColumnScope.RuntimeSettingsOptions(
                 onCheckedChange = { onRuntimeSettingsChange(runtimeSettings.copy(ignoreMissingFiles = it)) },
             )
         }
-        Text(
-            stringResource(R.string.compatibility_restart_description),
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
+        ToggleSetting(
+            title = stringResource(R.string.physical_gamepad_mapping),
+            description = stringResource(R.string.physical_gamepad_mapping_description),
+            checked = runtimeSettings.physicalGamepadMappingEnabled,
+            onCheckedChange = {
+                onRuntimeSettingsChange(runtimeSettings.copy(physicalGamepadMappingEnabled = it))
+            },
         )
     }
+    Text(
+        stringResource(R.string.compatibility_restart_description),
+        modifier = Modifier.padding(horizontal = 12.dp, vertical = 2.dp),
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
 
     SettingsSection(stringResource(R.string.performance_section))
     SettingsCard {

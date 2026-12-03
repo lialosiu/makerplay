@@ -217,6 +217,7 @@ class AppGraph(context: Context) {
         immersiveMode = preferences.getBoolean(prefix + IMMERSIVE_MODE, true),
         pauseOnBackground = preferences.getBoolean(prefix + PAUSE_ON_BACKGROUND, true),
         vibrationEnabled = preferences.getBoolean(prefix + VIBRATION_ENABLED, true),
+        physicalGamepadMappingEnabled = preferences.getBoolean(prefix + PHYSICAL_GAMEPAD_MAPPING_ENABLED, true),
         engineMode = preferences.enum(prefix + ENGINE_MODE, RuntimeEngineMode.AUTO),
         webGlEnabled = preferences.getBoolean(prefix + WEBGL_ENABLED, true),
         legacyCompatibility = preferences.getBoolean(prefix + LEGACY_COMPATIBILITY, true),
@@ -250,6 +251,7 @@ class AppGraph(context: Context) {
             putBoolean(prefix + IMMERSIVE_MODE, value.immersiveMode)
             putBoolean(prefix + PAUSE_ON_BACKGROUND, value.pauseOnBackground)
             putBoolean(prefix + VIBRATION_ENABLED, value.vibrationEnabled)
+            putBoolean(prefix + PHYSICAL_GAMEPAD_MAPPING_ENABLED, value.physicalGamepadMappingEnabled)
             putString(prefix + ENGINE_MODE, value.engineMode.name)
             putBoolean(prefix + WEBGL_ENABLED, value.webGlEnabled)
             putBoolean(prefix + LEGACY_COMPATIBILITY, value.legacyCompatibility)
@@ -311,6 +313,7 @@ class AppGraph(context: Context) {
         const val IMMERSIVE_MODE = "runtime_immersive_mode"
         const val PAUSE_ON_BACKGROUND = "runtime_pause_on_background"
         const val VIBRATION_ENABLED = "runtime_vibration_enabled"
+        const val PHYSICAL_GAMEPAD_MAPPING_ENABLED = "runtime_physical_gamepad_mapping_enabled"
         const val ENGINE_MODE = "runtime_engine_mode"
         const val WEBGL_ENABLED = "runtime_webgl_enabled"
         const val LEGACY_COMPATIBILITY = "runtime_legacy_compatibility"
@@ -336,6 +339,7 @@ class AppGraph(context: Context) {
             IMMERSIVE_MODE,
             PAUSE_ON_BACKGROUND,
             VIBRATION_ENABLED,
+            PHYSICAL_GAMEPAD_MAPPING_ENABLED,
             ENGINE_MODE,
             WEBGL_ENABLED,
             LEGACY_COMPATIBILITY,
