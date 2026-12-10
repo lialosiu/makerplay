@@ -17,6 +17,10 @@
   const state = {
     actions: Object.create(null),
     keys: new Map(),
+    heldActions: new Set(),
+    heldKeyCodes: new Set(),
+    suppressedActions: new Set(),
+    suppressedKeyCodes: new Set(),
     pointers: new Map(),
     pointerTargets: new Map(),
     current: { v: 1, actions: [], keys: [], pointers: [] },
@@ -90,6 +94,16 @@
           }
         }
       }
+    }
+    state.heldActions = new Set(Object.keys(wanted));
+    state.heldKeyCodes = new Set(nextKeys.keys());
+    for (const name of state.suppressedActions) {
+      if (!state.heldActions.has(name)) state.suppressedActions.delete(name);
+      else delete wanted[name];
+    }
+    for (const code of state.suppressedKeyCodes) {
+      if (!state.heldKeyCodes.has(code)) state.suppressedKeyCodes.delete(code);
+      else nextKeys.delete(code);
     }
     const wantsOk =
       wanted.ok ||
@@ -308,8 +322,21 @@
       if (globalThis.document.hidden) clear();
     });
   const install = () => {
-    if (!globalThis.Input || typeof Input._pollGamepads !== "function") return false;
+    if (
+      !globalThis.Input ||
+      typeof Input._pollGamepads !== "function" ||
+      typeof Input.clear !== "function"
+    )
+      return false;
     if (Input.__makerplayInputWrapped) return true;
+    const clearInput = Input.clear;
+    Input.clear = function (...args) {
+      // Plugins clear input when opening/closing windows. Do not turn the
+      // still-held host snapshot into a fresh press on the next engine poll.
+      for (const name of state.heldActions) state.suppressedActions.add(name);
+      for (const code of state.heldKeyCodes) state.suppressedKeyCodes.add(code);
+      return clearInput.apply(this, args);
+    };
     const pollGamepads = Input._pollGamepads;
     Input._pollGamepads = function () {
       const result = pollGamepads.call(this);

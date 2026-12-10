@@ -13,6 +13,16 @@ import org.junit.Test
 
 class RuntimeInputFrameBridgeTest {
     @Test
+    fun `document bridge respects engine clear until held inputs are released`() {
+        val scriptFile = java.io.File("src/test/js/input-bridge.test.cjs").absoluteFile
+        val process = ProcessBuilder("node", "--test", scriptFile.path)
+            .redirectErrorStream(true)
+            .start()
+        val output = process.inputStream.bufferedReader().readText()
+        assertEquals(output, 0, process.waitFor())
+    }
+
+    @Test
     fun `document bridge overlays input after the engine gamepad poll`() {
         val source = RuntimeInputFrameBridge.source(runtimeAsset("bridges/input-bridge.js"))
 

@@ -14,6 +14,7 @@
 - Per-game sandbox with isolated saves, writable files, settings, and web data
 - Safe folder import with the option to copy a game into private storage or run it directly from its original folder
 - On-screen controls with customizable layouts, plus keyboard and physical gamepad support
+- When games or plugins clear input during window transitions, held host keys must be released before they can trigger again, preventing a single press from repeatedly opening and closing a window
 - Optional physical gamepad mapping in app and per-game settings; disable it for games with native controller support without affecting touch controls or keyboards (applies on next launch)
 - Per-game display, performance, compatibility, and runtime settings
 - Optional cheat menu, disabled by default and available through runtime settings
