@@ -43,6 +43,44 @@
     }
   }
 
+  function stabilizeIconRefresh() {
+    var windowBase = globalThis.Window_Base;
+    if (
+      !windowBase ||
+      !windowBase.prototype ||
+      windowBase.prototype.__makerplayIconRefreshStable ||
+      typeof windowBase.prototype.drawIcon !== "function"
+    ) {
+      return;
+    }
+    var original = windowBase.prototype.drawIcon;
+    windowBase.prototype.drawIcon = function (iconIndex, x, y) {
+      var bitmap =
+        globalThis.ImageManager && typeof ImageManager.loadSystem === "function"
+          ? ImageManager.loadSystem("IconSet")
+          : null;
+      if (bitmap && typeof bitmap.isReady === "function" && !bitmap.isReady()) {
+        var target = this;
+        if (
+          target &&
+          typeof target.refresh === "function" &&
+          typeof bitmap.addLoadListener === "function" &&
+          target.__makerplayPendingIconBitmap !== bitmap
+        ) {
+          target.__makerplayPendingIconBitmap = bitmap;
+          bitmap.addLoadListener(function () {
+            if (target.__makerplayPendingIconBitmap !== bitmap) return;
+            target.__makerplayPendingIconBitmap = null;
+            if (!target.contents) return;
+            target.refresh();
+          });
+        }
+      }
+      return original.apply(this, arguments);
+    };
+    windowBase.prototype.__makerplayIconRefreshStable = true;
+  }
+
   function hook(owner, name) {
     if (!owner || typeof owner[name] !== "function" || owner[name].__makerplayMemoryHook) return;
     var original = owner[name];
@@ -57,6 +95,7 @@
 
   function install() {
     stabilizeFonts();
+    stabilizeIconRefresh();
     if (globalThis.Scene_Base && Scene_Base.prototype) hook(Scene_Base.prototype, "terminate");
     if (globalThis.SceneManager) {
       hook(SceneManager, "goto");

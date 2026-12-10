@@ -18,5 +18,8 @@ class MemoryHooksScriptTest {
         assertTrue(script.contains("__makerplayResetPerfCaches"))
         assertTrue(script.contains("__makerplayTrimSceneCaches"))
         assertTrue(script.contains("FontManager"))
+        assertTrue(script.contains("__makerplayIconRefreshStable"))
+        assertTrue(script.contains("ImageManager.loadSystem(\"IconSet\")"))
+        assertTrue(script.contains("bitmap.addLoadListener"))
     }
 }
