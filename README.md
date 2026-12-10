@@ -16,6 +16,7 @@
 - On-screen controls with customizable layouts, plus keyboard and physical gamepad support
 - Optional physical gamepad mapping in app and per-game settings; disable it for games with native controller support without affecting touch controls or keyboards (applies on next launch)
 - Per-game display, performance, compatibility, and runtime settings
+- Optional cheat menu, disabled by default and available through runtime settings
 - Per-game RPG Maker plugin management in game settings for standard MV/MZ plugin manifests; same-name entries share a switch, game files are unchanged, and changes apply on the next launch
 - English, Russian, and Simplified Chinese UI, selected automatically from the Android system language
 

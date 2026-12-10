@@ -126,7 +126,7 @@ class WebViewRuntimeBackendTest {
         val defaultModules = RuntimeSettings().modules
         assertTrue(defaultModules.steamCompatibility)
         assertTrue(!defaultModules.limitWorkerCount)
-        assertTrue(defaultModules.cheatBridge)
+        assertTrue(!defaultModules.cheatBridge)
         assertTrue(defaultModules.diagnosticsBridge)
         org.junit.Assert.assertThrows(IllegalArgumentException::class.java) {
             RuntimeSettings(fpsLimit = 75)
